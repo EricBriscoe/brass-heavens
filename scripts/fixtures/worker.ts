@@ -390,9 +390,32 @@ const conversions = Array.from({ length: 400 }, () => {
   };
   return [text, attempt(() => String(v)), attempt(() => Number(v))];
 });
+// Which values V8's JSON.stringify serializes on its recursive path rather than its iterative fast
+// path: wrapped in 30000 arrays, only the recursive path runs out of stack.
+const SHAPE_KEYS = ['a', 'k', 'toJSON', 'tojson', '__proto__', '0', '7', '01', '-1', '1e3', '4294967294', '4294967295', ' 1', 'length'];
+const shape = (depth: number): string => {
+  if (depth > 3 || chance(0.3)) return pick(['1', '"s"', 'null', '[]', '{}', '1.5']);
+  if (chance(0.4)) return '[' + Array.from({ length: int(4) }, () => shape(depth + 1)).join(',') + ']';
+  if (chance(0.2)) {
+    const n = 118 + int(16);
+    const keys = Array.from({ length: n }, () => `m${int(chance(0.5) ? n : 400)}`);
+    if (chance(0.3)) keys[int(n)] = pick(SHAPE_KEYS);
+    return '{' + keys.map((k) => `${JSON.stringify(k)}:${shape(4)}`).join(',') + '}';
+  }
+  return '{' + Array.from({ length: int(5) }, () => `${JSON.stringify(pick(SHAPE_KEYS))}:${shape(depth + 1)}`).join(',') + '}';
+};
+const recursive = (text: string) => {
+  try {
+    JSON.stringify(JSON.parse('['.repeat(30000) + text + ']'.repeat(30000)));
+    return false;
+  } catch {
+    return true;
+  }
+};
+const stringifyPaths = Array.from({ length: 500 }, () => shape(0)).map((text) => [text, recursive(text)]);
 
 const out = [];
 for (const c of cases) out.push(await run(c));
 mkdirSync('crates/worker/tests/fixtures', { recursive: true });
-writeFileSync('crates/worker/tests/fixtures/worker.json', JSON.stringify({ sql: sqls, cases: out, numbers, toNumber, parses, conversions }) + '\n');
-console.log(`${out.length} requests, ${sqls.length} statements, ${numbers.length} numbers, ${toNumber.length} strings, ${parses.length} parses, ${conversions.length} conversions`);
+writeFileSync('crates/worker/tests/fixtures/worker.json', JSON.stringify({ sql: sqls, cases: out, numbers, toNumber, parses, conversions, stringifyPaths }) + '\n');
+console.log(`${out.length} requests, ${sqls.length} statements, ${numbers.length} numbers, ${toNumber.length} strings, ${parses.length} parses, ${conversions.length} conversions, ${stringifyPaths.length} stringify paths (${stringifyPaths.filter(([, r]) => r).length} recursive)`);

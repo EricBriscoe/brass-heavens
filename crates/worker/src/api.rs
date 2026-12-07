@@ -338,7 +338,8 @@ pub fn plan_ingest(b: &Batch, now: f64) -> Result<(Vec<Stmt>, usize), Throw> {
                 ],
             });
         } else {
-            let data = r.d.as_ref().map(|d| JsStr::new(&js::stringify(d)));
+            let data = r.d.as_ref().map(js::stringify_checked).transpose()?;
+            let data = data.map(|d| JsStr::new(&d));
             if data.as_ref().is_some_and(|d| d.len() > MAX_DATA) {
                 continue;
             }

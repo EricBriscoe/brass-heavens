@@ -333,6 +333,18 @@ fn built_ins_match_javascript() {
             ));
         }
     }
+    for p in items(f.get("stringifyPaths")) {
+        let [src, want] = items(Some(p)) else {
+            panic!()
+        };
+        let got = js::stringify_is_recursive(&js::parse(&text(Some(src))).expect("parses"));
+        if Json::Bool(got) != *want {
+            failures.push(format!(
+                "JSON.stringify of {} recursive: {got}, V8 {want:?}",
+                text(Some(src))
+            ));
+        }
+    }
     assert!(
         failures.is_empty(),
         "{} differ:\n{}",

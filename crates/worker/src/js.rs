@@ -27,9 +27,11 @@ pub enum Json {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Arr(pub Vec<Json>);
 
-/// An object: own properties in creation order. [`Obj::ordered`] gives JavaScript's enumeration order.
+/// An object: own properties in creation order, and how many members its JSON source wrote, repeated
+/// keys included (V8 keeps an object written with many off `JSON.stringify`'s fast path).
+/// [`Obj::ordered`] gives JavaScript's enumeration order.
 #[derive(Debug, Clone, Default, PartialEq)]
-pub struct Obj(pub Vec<(JsStr, Json)>);
+pub struct Obj(pub Vec<(JsStr, Json)>, pub usize);
 
 /// What JavaScript would have thrown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -62,11 +64,29 @@ impl fmt::Display for Throw {
     }
 }
 
-/// How deep `Array.prototype.join` (behind `String(array)` and `Number(array)`) recursed before V8
-/// ran out of stack and threw `RangeError`, in the TypeScript Worker under workerd 2026-12-01: 4040
-/// nested arrays in a snapshot's `reason` or `night` were stored, 4041 answered 500. The exact depth
-/// depends on V8's stack size, so this matches that runtime rather than every one.
+// Where V8 runs out of stack, as measured in the TypeScript Worker under workerd 2026-12-01 (wrangler
+// dev): a snapshot or event nested one level deeper than these was answered 500 and nothing stored.
+// The depths follow from V8's stack size and frame sizes, so they match that runtime, not every one.
+
+/// How many arrays deep `Array.prototype.join` (behind `String(array)` and `Number(array)`) recurses
+/// before it throws `RangeError`: 4040 nested arrays in a snapshot's `reason`, `night`, `age` or
+/// `play` were stored, 4041 were not.
 pub const JOIN_DEPTH_LIMIT: usize = 4040;
+
+/// How many arrays deep a plain object can sit and still be converted to `"[object Object]"` (its
+/// `toString` call needs more stack than one more array): inside 4039 arrays for `String()`, 4038
+/// for `Number()`, which starts a little deeper.
+const JOIN_OBJECT_DEPTH_STRING: usize = 4039;
+const JOIN_OBJECT_DEPTH_NUMBER: usize = 4038;
+
+/// `JSON.stringify` serializes on V8's iterative fast path unless some object in the value has an
+/// array-index key, a `toJSON` key, or was written with this many members (repeats count). Then V8
+/// starts over on its recursive path, which needs stack for every non-empty array and object.
+pub const STRINGIFY_FAST_MEMBERS: usize = 128;
+
+/// How many non-empty arrays and objects deep the recursive `JSON.stringify` can go: 5024 in all
+/// mixes of the two were stored, 5025 were not.
+pub const STRINGIFY_DEPTH_LIMIT: usize = 5024;
 
 /// JavaScript's WhiteSpace and LineTerminator code points, as `trim()` and `Number()` strip them.
 fn is_js_space(u: u16) -> bool {
@@ -145,6 +165,12 @@ impl Json {
 }
 
 impl Obj {
+    /// An object with these properties, as code (not `JSON.parse`) builds it.
+    pub fn new(props: Vec<(JsStr, Json)>) -> Obj {
+        let n = props.len();
+        Obj(props, n)
+    }
+
     /// The value of an own property.
     pub fn get(&self, key: &str) -> Option<&Json> {
         self.0.iter().find(|(k, _)| k.is(key)).map(|(_, v)| v)
@@ -209,10 +235,12 @@ impl Drop for Obj {
 struct ObjBuilder {
     entries: Vec<(JsStr, Json)>,
     index: Option<HashMap<JsStr, usize>>,
+    written: usize,
 }
 
 impl ObjBuilder {
     fn insert(&mut self, k: JsStr, v: Json) {
+        self.written += 1;
         let found = match &self.index {
             Some(index) => index.get(&k).copied(),
             None => self.entries.iter().position(|(e, _)| *e == k),
@@ -424,7 +452,9 @@ impl Parser<'_> {
                                 continue 'value;
                             }
                             b'}' => match stack.pop() {
-                                Some(Frame::Obj(obj, _)) => v = Json::Obj(Obj(obj.entries)),
+                                Some(Frame::Obj(obj, _)) => {
+                                    v = Json::Obj(Obj(obj.entries, obj.written));
+                                }
                                 _ => return None,
                             },
                             _ => return None,
@@ -475,9 +505,47 @@ enum Open<'a> {
     Obj(std::vec::IntoIter<&'a (JsStr, Json)>, bool),
 }
 
-/// `JSON.stringify(v)`.
+/// `JSON.stringify(v)` of a value too shallow to run out of stack.
 pub fn stringify(v: &Json) -> String {
     write_json(String::new(), Vec::new(), Some(v))
+}
+
+/// Whether V8 would serialize `v` on its recursive path (see [`STRINGIFY_FAST_MEMBERS`]).
+pub fn stringify_is_recursive(v: &Json) -> bool {
+    stringify_shape(v).0
+}
+
+/// Whether some object leaves the fast path, and the most non-empty containers on one path.
+fn stringify_shape(v: &Json) -> (bool, usize) {
+    let (mut recursive, mut deepest) = (false, 0);
+    let mut pending = vec![(v, 0)];
+    while let Some((v, depth)) = pending.pop() {
+        match v {
+            Json::Arr(a) if !a.0.is_empty() => {
+                deepest = deepest.max(depth + 1);
+                pending.extend(a.0.iter().map(|x| (x, depth + 1)));
+            }
+            Json::Obj(o) if !o.0.is_empty() => {
+                deepest = deepest.max(depth + 1);
+                recursive |= o.1 >= STRINGIFY_FAST_MEMBERS
+                    || o.0
+                        .iter()
+                        .any(|(k, _)| k.is("toJSON") || array_index(k).is_some());
+                pending.extend(o.0.iter().map(|(_, x)| (x, depth + 1)));
+            }
+            _ => {}
+        }
+    }
+    (recursive, deepest)
+}
+
+/// `JSON.stringify(v)`, or the `RangeError` V8 throws when `v` takes the recursive path and nests
+/// deeper than [`STRINGIFY_DEPTH_LIMIT`].
+pub fn stringify_checked(v: &Json) -> Result<String, Throw> {
+    match stringify_shape(v) {
+        (true, deepest) if deepest > STRINGIFY_DEPTH_LIMIT => Err(Throw::StackOverflow),
+        _ => Ok(stringify(v)),
+    }
 }
 
 /// `JSON.stringify(o)` for an object.
@@ -553,8 +621,9 @@ fn push_scalar(v: &Json, out: &mut Vec<u16>) -> Result<(), Throw> {
     Ok(())
 }
 
-/// `Array.prototype.join(",")`, recursing the way V8 does (nulls print empty) but on the heap.
-fn join(a: &Arr, out: &mut Vec<u16>) -> Result<(), Throw> {
+/// `Array.prototype.join(",")`, recursing the way V8 does (nulls print empty) but on the heap; a
+/// plain object deeper than `object_depth` arrays runs out of stack.
+fn join(a: &Arr, out: &mut Vec<u16>, object_depth: usize) -> Result<(), Throw> {
     let mut stack = vec![(a.0.iter(), false)];
     while let Some((items, started)) = stack.last_mut() {
         let Some(x) = items.next() else {
@@ -571,6 +640,7 @@ fn join(a: &Arr, out: &mut Vec<u16>) -> Result<(), Throw> {
                 }
                 stack.push((inner.0.iter(), false));
             }
+            Json::Obj(_) if stack.len() > object_depth => return Err(Throw::StackOverflow),
             other => push_scalar(other, out)?,
         }
     }
@@ -579,10 +649,14 @@ fn join(a: &Arr, out: &mut Vec<u16>) -> Result<(), Throw> {
 
 /// `String(v)`.
 pub fn to_string(v: &Json) -> Result<JsStr, Throw> {
+    convert(v, JOIN_OBJECT_DEPTH_STRING)
+}
+
+fn convert(v: &Json, object_depth: usize) -> Result<JsStr, Throw> {
     let mut out = Vec::new();
     match v {
         Json::Null => out.extend("null".encode_utf16()),
-        Json::Arr(a) => join(a, &mut out)?,
+        Json::Arr(a) => join(a, &mut out, object_depth)?,
         other => push_scalar(other, &mut out)?,
     }
     Ok(JsStr(out))
@@ -596,7 +670,7 @@ pub fn to_number(v: Option<&Json>) -> Result<f64, Throw> {
         Some(Json::Bool(b)) => f64::from(u8::from(*b)),
         Some(Json::Num(x)) => *x,
         Some(Json::Str(s)) => string_to_number(s),
-        Some(other) => string_to_number(&to_string(other)?),
+        Some(other) => string_to_number(&convert(other, JOIN_OBJECT_DEPTH_NUMBER)?),
     })
 }
 
@@ -1064,6 +1138,11 @@ mod tests {
             str_of(&deep(JOIN_DEPTH_LIMIT + 1)),
             Err(Throw::StackOverflow)
         );
+        assert!(to_number(Some(&v(&deep(JOIN_DEPTH_LIMIT)))).unwrap() == 0.0);
+        assert_eq!(
+            to_number(Some(&v(&deep(JOIN_DEPTH_LIMIT + 1)))),
+            Err(Throw::StackOverflow)
+        );
 
         let num_of = |src: &str| to_number(Some(&v(src)));
         assert!(to_number(None).unwrap().is_nan());
@@ -1120,5 +1199,91 @@ mod tests {
         );
         assert_eq!(o.take("b"), Some(Json::Num(1.0)));
         assert_eq!(o.take("missing"), None);
+    }
+
+    /// `[` × `n` around `inner`, closed again.
+    fn nest(n: usize, inner: &str) -> Json {
+        parse(&format!("{}{inner}{}", "[".repeat(n), "]".repeat(n))).unwrap()
+    }
+
+    #[test]
+    fn an_object_deep_in_an_array_runs_out_of_stack_sooner() {
+        // workerd: String() converts an object inside 4039 arrays, Number() inside 4038.
+        let string = |n| to_string(&nest(n, "{}")).map(|x| x.len());
+        assert_eq!(string(4039), Ok(15));
+        assert_eq!(string(4040), Err(Throw::StackOverflow));
+        let number = |n| to_number(Some(&nest(n, "{}"))).map(f64::is_nan);
+        assert_eq!(number(4038), Ok(true));
+        assert_eq!(number(4039), Err(Throw::StackOverflow));
+        // Primitives cost nothing: 4040 arrays around one are fine.
+        for leaf in ["1", "true", "null", "\"x\""] {
+            assert!(to_string(&nest(JOIN_DEPTH_LIMIT, leaf)).is_ok(), "{leaf}");
+            assert!(
+                to_number(Some(&nest(JOIN_DEPTH_LIMIT, leaf))).is_ok(),
+                "{leaf}"
+            );
+        }
+    }
+
+    #[test]
+    fn stringify_leaves_the_fast_path_as_v8_does() {
+        let recursive = |src: &str| stringify_is_recursive(&parse(src).unwrap());
+        let members = |n: usize, repeats: usize| {
+            let keys = (0..n).map(|i| format!("\"k{i}\":{i}"));
+            let again = (0..repeats).map(|i| format!("\"k{}\":\"d\"", i % n));
+            format!("{{{}}}", keys.chain(again).collect::<Vec<_>>().join(","))
+        };
+        for fast in [
+            r#"{"a":1,"b":[1,{}]}"#,
+            r#"{"4294967295":1}"#,
+            r#"{"-1":1,"01":2,"1e3":3,"+1":4," 1":5}"#,
+            r#"{"tojson":1,"TOJSON":2,"__proto__":3}"#,
+            r#"{"a":1,"a":"x"}"#,
+            r#"[[],{},"x",1.5,null,true]"#,
+        ] {
+            assert!(!recursive(fast), "{fast}");
+        }
+        assert!(!recursive(&members(127, 0)));
+        assert!(!recursive(&members(100, 27)));
+        for slow in [
+            r#"{"0":1}"#,
+            r#"{"4294967294":1}"#,
+            r#"[1,[{"a":{"toJSON":1}}]]"#,
+            r#"{"a":1,"0":1,"0":2}"#,
+        ] {
+            assert!(recursive(slow), "{slow}");
+        }
+        assert!(recursive(&members(128, 0)));
+        assert!(recursive(&members(100, 28)));
+        assert!(recursive(&members(1, 127)));
+    }
+
+    #[test]
+    fn stringify_runs_out_of_stack_only_on_the_recursive_path() {
+        let checked = |src: String| stringify_checked(&parse(&src).unwrap()).map(|s| s.len());
+        // workerd: 5024 non-empty containers on one path were stored, 5025 were not.
+        // A path of `n` non-empty containers in the given mix, below an array that has a trigger.
+        let path = |mix: &str, n: usize| {
+            let (mut open, mut close) = (String::new(), String::new());
+            for c in mix.chars().cycle().take(n - 1) {
+                open.push_str(if c == 'a' { "[" } else { "{\"a\":" });
+                close.insert(0, if c == 'a' { ']' } else { '}' });
+            }
+            format!("[{{\"0\":1}},{open}1{close}]")
+        };
+        for mix in ["a", "o", "ao", "aao", "ooa"] {
+            assert!(checked(path(mix, 5024)).is_ok(), "{mix}");
+            assert_eq!(checked(path(mix, 5025)), Err(Throw::StackOverflow), "{mix}");
+        }
+        // Empty containers take no stack: `[]` and `{}` at depth 5025 are fine.
+        let arrays = |n: usize, leaf: &str| {
+            format!("[{{\"0\":1}},{}{leaf}{}]", "[".repeat(n), "]".repeat(n))
+        };
+        assert!(checked(arrays(5023, "[]")).is_ok());
+        assert!(checked(arrays(5023, "{}")).is_ok());
+        assert_eq!(checked(arrays(5023, "[1]")), Err(Throw::StackOverflow));
+        // Without a trigger the fast path takes any depth a 256 KiB body can hold.
+        let plain = format!("{}{}", "[".repeat(100_000), "]".repeat(100_000));
+        assert_eq!(checked(plain), Ok(200_000));
     }
 }

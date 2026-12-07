@@ -106,7 +106,7 @@ fn parse_device(x: Option<&Json>) -> Option<Obj> {
         };
         out.push((k.clone(), v));
     }
-    Some(Obj(out))
+    Some(Obj::new(out))
 }
 
 /// `parseBatch`: the batch, or the error the API answers with (400, or 413 for "too large").

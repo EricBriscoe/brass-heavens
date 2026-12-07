@@ -165,10 +165,12 @@ impl Host for Mock {
     }
 
     fn object(&self, fields: Vec<(&'static str, Json)>) -> Json {
-        Json::Obj(Obj(fields
-            .into_iter()
-            .map(|(k, v)| (JsStr::new(k), v))
-            .collect()))
+        Json::Obj(Obj::new(
+            fields
+                .into_iter()
+                .map(|(k, v)| (JsStr::new(k), v))
+                .collect(),
+        ))
     }
 
     fn stringify(&self, v: &Json) -> Result<String, String> {

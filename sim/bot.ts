@@ -226,3 +226,10 @@ while (T < HOURS * 3600 && !s.ended) {
 console.log('\n--- milestones (bot time; a person is ~2x slower)');
 for (const [n, t] of ms) console.log(`${fmtT(t).padStart(7)}  ${n}`);
 console.log(`ended: ${s.ended}  dawns ${s.dawns}  precessions ${s.precessions}  total ${fmtT(T)}`);
+if (process.env.SNAPSHOT) {
+  const { writeFileSync } = await import('node:fs');
+  const { exportString } = await import('../src/engine/save');
+  s.savedAt = 0;
+  writeFileSync(process.env.SNAPSHOT, exportString(s));
+  console.log(`snapshot written to ${process.env.SNAPSHOT}`);
+}

@@ -38,3 +38,29 @@ describe('automation', () => {
     expect(s.halls[0].spheres[0].massLevel).toBeGreaterThan(5);
   });
 });
+
+import { cometCatch } from '../src/engine/automation';
+import { advanceTime } from '../src/engine/advance';
+
+describe('Comet-catcher', () => {
+  it('re-engages so a Grand Conjunction lands inside the comet window', () => {
+    const s = tuned([8, 9]); // L = 72 beats at tempo 1: natural GCs at 72, 144...
+    s.nodes['e.comet'] = s.nodes['a.comet'] = true;
+    s.cometAt = 100; // window [100, 103): no natural GC there
+    let caught = false;
+    for (let i = 0; i < 1100; i++) {
+      cometCatch(s);
+      advanceTime(s, 0.1);
+      if (s.events.some((e) => e.t === 'comet' && e.caught)) caught = true;
+    }
+    expect(caught).toBe(true);
+  });
+  it('leaves an edited draft alone', () => {
+    const s = tuned([8, 9]);
+    s.nodes['e.comet'] = s.nodes['a.comet'] = true;
+    s.cometAt = 100;
+    s.halls[0].spheres[1].draftGears = [3, 3, 3, 1, 1, 1];
+    for (let i = 0; i < 1100; i++) { cometCatch(s); advanceTime(s, 0.1); }
+    expect(s.engagesThisNight).toBe(0);
+  });
+});

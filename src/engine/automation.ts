@@ -1,7 +1,9 @@
 import type { GameState } from './state';
 import type { BuyItem } from './derived';
 import { blocker, costOf, has } from './derived';
-import { buy } from './actions';
+import { buy, draftChanged, engage, validateDraft } from './actions';
+import { cometsOn, cometWindowSec, tempo } from './derived';
+import { live } from './live';
 import { HALLS } from './content/halls';
 
 const MASS_SHARE = 0.25;
@@ -46,6 +48,27 @@ export function autoBuy(s: GameState): void {
       buy(s, best);
     }
   }
+}
+
+/**
+ * Comet-catcher (foreground only): if no Grand Conjunction will land in the next comet window,
+ * re-engage the live tuning at the moment that puts one in the middle of it.
+ */
+export function cometCatch(s: GameState): boolean {
+  if (!has(s, 'a.comet') || !s.auto.cometCatch || !cometsOn(s) || s.cometAt < 0 || s.cometHit) return false;
+  const t = tempo(s);
+  const L = live(s).engageL;
+  if (!(t > 0) || L === Infinity || draftChanged(s) || validateDraft(s).length) return false;
+  const w = cometWindowSec(s);
+  const start = s.cometAt - s.clock;
+  if (start + w <= 0) return false;
+  const cycle = L / t;
+  if (cycle <= w * 0.5) return false; // Grand Conjunctions come often enough on their own
+  const toNext = (L - (s.beat % L) + s.crankLead - s.beatFrac) / t;
+  for (let k = 0; toNext + k * cycle < start + w; k++) if (toNext + k * cycle >= Math.max(0, start)) return false;
+  const lead = start + w / 2 - cycle; // engage resets the beat, so the next GC is one cycle away
+  if (lead <= 0 && lead > -w / 4) return engage(s);
+  return false;
 }
 
 export { HALLS };

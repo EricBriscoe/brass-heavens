@@ -25,7 +25,7 @@
         <p class="small">{v.rule}</p>
         <p class="tiny dim">Goal: a chord of {fmtLog(v.goal)}. Reward: {v.reward}</p>
         {#if V.s.vigil !== v.id}
-          <button disabled={!canDawn(V.s)} onclick={() => confirm(`Take the Dawn now and begin the Vigil of ${v.name}? ${v.rule}`, 'Begin the Vigil', () => G.act((st) => startVigil(st, v.id)))}>Begin at Dawn</button>
+          <button disabled={!canDawn(V.s)} onclick={() => confirm(`Take the Dawn now and begin the Vigil of ${v.name}? ${v.rule}`, 'Begin the Vigil', () => G.do({ c: 'startVigil', id: v.id }))}>Begin at Dawn</button>
           {#if !canDawn(V.s)}<span class="tiny dim">The Dawn is not open yet.</span>{/if}
         {/if}
       </li>

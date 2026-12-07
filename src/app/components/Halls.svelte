@@ -25,7 +25,7 @@
     <h2>Precession</h2>
     <p class="small dim">Precession takes down the Firmament (the Automaton stays), and pays Polestars for the brightest chord of this Age: <span class="num">{fmtLog(V.s.brightestAge)}</span>.</p>
     <div class="row">
-      <button class="primary" disabled={!canPrecess(V.s)} onclick={() => confirm(`Precess now for ${polestarGain(V.s)} Polestars? Starlight and every Firmament star outside the Automaton are reset.`, 'Precess', () => G.act((st) => precess(st)))}>
+      <button class="primary" disabled={!canPrecess(V.s)} onclick={() => confirm(`Precess now for ${polestarGain(V.s)} Polestars? Starlight and every Firmament star outside the Automaton are reset.`, 'Precess', () => G.do({ c: 'precess' }))}>
         Precess for <span class="num">{polestarGain(V.s)}</span> ✦
       </button>
       {#if !V.s.nodes['a.pole']}<span class="tiny dim">Light The Pole in the Automaton first.</span>{/if}
@@ -40,7 +40,7 @@
         <li>
           <div class="spread"><h3 style:color={h.tint}>{h.name}</h3>{#if V.s.halls[i].owned}<span class="small dim">built</span>{:else}<span class="num">{h.cost} ✦</span>{/if}</div>
           <p class="small">{h.rule}</p>
-          {#if !V.s.halls[i].owned}<button class:ready={V.s.polestars >= h.cost} disabled={V.s.polestars < h.cost} onclick={() => G.act((st) => buyHall(st, i))}>Build</button>{/if}
+          {#if !V.s.halls[i].owned}<button class:ready={V.s.polestars >= h.cost} disabled={V.s.polestars < h.cost} onclick={() => G.do({ c: 'buyHall', h: i })}>Build</button>{/if}
         </li>
       {/each}
     </ul>
@@ -55,7 +55,7 @@
           <div class="spread"><h3>{a.name}</h3>{#if V.s.axioms[a.id]}<span class="small dim">held</span>{:else}<span class="num">{a.cost} ✦</span>{/if}</div>
           <p class="small">{a.desc}</p>
           {#if !V.s.axioms[a.id]}
-            <div class="row"><button class:ready={!why && V.s.polestars >= a.cost} disabled={!!why || V.s.polestars < a.cost} onclick={() => G.act((st) => buyAxiom(st, a.id))}>Take</button>{#if why}<span class="tiny dim">{why}</span>{/if}</div>
+            <div class="row"><button class:ready={!why && V.s.polestars >= a.cost} disabled={!!why || V.s.polestars < a.cost} onclick={() => G.do({ c: 'buyAxiom', id: a.id })}>Take</button>{#if why}<span class="tiny dim">{why}</span>{/if}</div>
           {/if}
         </li>
       {/each}

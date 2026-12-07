@@ -63,7 +63,7 @@
   }
   function takeDawn() {
     const g = dawnGain(G.s);
-    if (G.act((st) => dawn(st))) {
+    if (G.do({ c: 'dawn' })) {
       dawning = true;
       setTimeout(() => (dawning = false), 2600);
       G.toast(`Dawn. +${fmt(g)} Starlight. A star returns to the sky.`, 'discover');

@@ -2,13 +2,13 @@ import { newGame, type GameState, type GameEvent } from '../engine/state';
 import { serialize, deserialize, exportString, importString } from '../engine/save';
 import { advanceTime, catchUp, crank, newReport, type AdvanceReport } from '../engine/advance';
 import { autoBuy, cometCatch } from '../engine/automation';
-import { buildSearchInput, applyPeriods, tuningSignature } from '../engine/harmonist';
-import { canDawn, dawn, dawnGain } from '../engine/prestige';
-import { queueEngage } from '../engine/actions';
+import { buildSearchInput, tuningSignature } from '../engine/harmonist';
+import { canDawn, dawnGain } from '../engine/prestige';
 import { has } from '../engine/derived';
 import { ECON } from '../engine/content/economy';
 import { invalidate } from '../engine/cache';
 import { createTabLock, type TabLock } from './tablock';
+import { applyCommand, type Command } from '../engine/commands';
 import { searchInWorker } from './harmonistClient';
 import { setNotation } from './format';
 import { announce } from './ui';
@@ -161,10 +161,10 @@ class Game {
 
   private foreground(): void {
     const s = this.s;
-    cometCatch(s);
+    if (cometCatch(s)) this.onCommand?.({ c: 'engage' }, 'auto');
     if (has(s, 'a.dawn') && s.auto.dawn && canDawn(s) && dawnGain(s) >= Math.max(1, s.auto.dawnMinStarlight)) {
       const g = dawnGain(s);
-      dawn(s);
+      this.do({ c: 'dawn' }, 'auto');
       this.toast(`Auto-Dawn: +${g} Starlight`, 'info');
     }
     if (has(s, 'a.harm3') && s.auto.harmonist && !this.harmonistBusy) {
@@ -185,9 +185,10 @@ class Game {
         const inp = buildSearchInput(this.s, h, goal, maxCycleSec);
         if (!inp.logMasses.length) continue;
         const r = await searchInWorker(inp, budget, (this.s.seed ^ (this.s.night * 131 + h)) >>> 0);
-        if (r.score > -Infinity && r.periods.length === inp.logMasses.length) applyPeriods(this.s, h, inp.sphereIdx!, r.periods);
+        if (r.score > -Infinity && r.periods.length === inp.logMasses.length)
+          this.do({ c: 'applyPeriods', h, idx: inp.sphereIdx!, periods: r.periods }, autoEngage ? 'auto' : 'player');
       }
-      if (autoEngage) queueEngage(this.s, true);
+      if (autoEngage) this.do({ c: 'queueEngage', on: true }, 'auto');
     } finally {
       this.harmonistBusy = false;
       this.bump();
@@ -240,7 +241,19 @@ class Game {
     this.bump();
   }
 
-  /** Run an engine action, then refresh the UI. */
+  /** Listeners for applied commands (the playtest recorder). */
+  onCommand: ((cmd: Command, src: 'player' | 'auto') => void) | null = null;
+
+  /** Apply a player command, then refresh the UI. Returns whether it took effect. */
+  do(cmd: Command, src: 'player' | 'auto' = 'player'): boolean {
+    const ok = applyCommand(this.s, cmd);
+    if (ok) this.onCommand?.(cmd, src);
+    this.drain();
+    this.bump();
+    return ok;
+  }
+
+  /** Run a non-gameplay change (settings), then refresh the UI. */
   act<T>(f: (s: GameState) => T): T {
     const r = f(this.s);
     invalidate(this.s);

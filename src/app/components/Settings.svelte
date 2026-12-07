@@ -76,13 +76,13 @@
 
     {#if V.s.nodes['a.comet']}
       <span>Comets</span>
-      <label class="row"><input type="checkbox" checked={V.s.auto.cometCatch} onchange={() => G.act((st) => (st.auto.cometCatch = !st.auto.cometCatch))} /> Let the Comet-catcher re-engage for comets</label>
+      <label class="row"><input type="checkbox" checked={V.s.auto.cometCatch} onchange={() => G.do({ c: 'auto', key: 'cometCatch', value: !V.s.auto.cometCatch })} /> Let the Comet-catcher re-engage for comets</label>
     {/if}
     {#if V.s.nodes['a.dawn']}
       <span>Auto-Dawn</span>
       <div>
-        <label class="row"><input type="checkbox" checked={V.s.auto.dawn} onchange={() => G.act((st) => (st.auto.dawn = !st.auto.dawn))} /> Take the Dawn on its own</label>
-        <label class="row small">when it pays at least <input type="number" min="1" style="width:6rem" value={V.s.auto.dawnMinStarlight} onchange={(e) => G.act((st) => (st.auto.dawnMinStarlight = Math.max(1, Number((e.target as HTMLInputElement).value) || 1)))} /> Starlight</label>
+        <label class="row"><input type="checkbox" checked={V.s.auto.dawn} onchange={() => G.do({ c: 'auto', key: 'dawn', value: !V.s.auto.dawn })} /> Take the Dawn on its own</label>
+        <label class="row small">when it pays at least <input type="number" min="1" style="width:6rem" value={V.s.auto.dawnMinStarlight} onchange={(e) => G.do({ c: 'auto', key: 'dawnMinStarlight', value: Math.max(1, Number((e.target as HTMLInputElement).value) || 1) })} /> Starlight</label>
       </div>
     {/if}
   </div>

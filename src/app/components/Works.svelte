@@ -31,22 +31,6 @@
       out.push({ item: { kind: 'prime3' }, name: 'Gear cutter: 3', desc: 'Cut wheels of three. Opens the Fifth and the Twelfth.' });
     return out;
   });
-  /** Spend on every sphere's mass, always buying the cheapest level next. */
-  function buyAllMass() {
-    G.act((st) => {
-      const items = masses.map((m) => ({ kind: 'mass', hall: m.hall, sphere: m.i }) as BuyItem);
-      for (let n = 0; n < 3000; n++) {
-        let best: BuyItem | null = null;
-        let bestCost = null;
-        for (const it of items) {
-          if (blocker(st, it)) continue;
-          const c = costOf(st, it);
-          if (!bestCost || c.lt(bestCost)) { best = it; bestCost = c; }
-        }
-        if (!best || !buy(st, best)) break;
-      }
-    });
-  }
   function blockerVisible(hi: number, i: number): boolean {
     const b = blocker(V.s, { kind: 'sphere', hall: hi, sphere: i });
     return b !== 'Not yet discovered' && !(firstNight && i === 1 && !V.s.works.mainspring);
@@ -69,8 +53,8 @@
         <div class="spread"><h3>{row.name}</h3><span class="num" class:light={can}>{Number.isFinite(cost.exponent) ? fmt(cost) : '—'}</span></div>
         <p class="small dim">{row.desc}</p>
         <div class="row">
-          <button class:ready={can} disabled={!can} onclick={() => G.act((st) => buy(st, row.item))}>Buy</button>
-          {#if row.max}<button disabled={!can} onclick={() => G.act((st) => buyMax(st, row.item))}>Buy all</button>{/if}
+          <button class:ready={can} disabled={!can} onclick={() => G.do({ c: 'buy', item: row.item })}>Buy</button>
+          {#if row.max}<button disabled={!can} onclick={() => G.do({ c: 'buyMax', item: row.item })}>Buy all</button>{/if}
           <span class="tiny dim">{why ?? eta(V.s, cost, r)}</span>
         </div>
       </li>
@@ -78,13 +62,13 @@
   </ul>
 
   {#if masses.length && V.s.works.mainspring}
-    <div class="spread mt"><h2>Mass</h2>{#if masses.length > 1}<button onclick={buyAllMass}>Buy all mass</button>{/if}</div>
+    <div class="spread mt"><h2>Mass</h2>{#if masses.length > 1}<button onclick={() => G.do({ c: 'buyAllMass' })}>Buy all mass</button>{/if}</div>
     <p class="tiny dim">A lone sphere earns its mass every beat, on average. Mass doubles every {has(V.s, 'f.assay') ? 20 : 25} levels.</p>
     {#if has(V.s, 'a.apprentice')}
-      <label class="row small"><input type="checkbox" checked={V.s.auto.mass} onchange={() => G.act((st) => (st.auto.mass = !st.auto.mass))} /> The Apprentice buys mass (only while a level costs a quarter of your Lumen or less)</label>
+      <label class="row small"><input type="checkbox" checked={V.s.auto.mass} onchange={() => G.do({ c: 'auto', key: 'mass', value: !V.s.auto.mass })} /> The Apprentice buys mass (only while a level costs a quarter of your Lumen or less)</label>
     {/if}
     {#if has(V.s, 'a.journeyman')}
-      <label class="row small"><input type="checkbox" checked={V.s.auto.works} onchange={() => G.act((st) => (st.auto.works = !st.auto.works))} /> The Journeyman buys spheres, escapements, depth and wheels</label>
+      <label class="row small"><input type="checkbox" checked={V.s.auto.works} onchange={() => G.do({ c: 'auto', key: 'works', value: !V.s.auto.works })} /> The Journeyman buys spheres, escapements, depth and wheels</label>
     {/if}
     <ul class="list">
       {#each masses as m (m.hall * 100 + m.i)}
@@ -98,8 +82,8 @@
             <span><span class="glyph" style:color={SPHERES[m.i].color}>{SPHERES[m.i].glyph}</span> {SPHERES[m.i].name}{m.hall ? ` (${HALLS[m.hall].name.replace('Hall of ', '')})` : ''} <span class="dim small">level {sp.massLevel}, mass {fmt(massOf(V.s, m.hall, m.i))}</span></span>
           </div>
           <div class="row">
-            <button class:ready={can} disabled={!can} onclick={() => G.act((st) => buy(st, item))}>+1 level for <span class="num">{fmt(cost)}</span></button>
-            <button disabled={!can} onclick={() => G.act((st) => buyMax(st, item))}>Buy all</button>
+            <button class:ready={can} disabled={!can} onclick={() => G.do({ c: 'buy', item })}>+1 level for <span class="num">{fmt(cost)}</span></button>
+            <button disabled={!can} onclick={() => G.do({ c: 'buyMax', item })}>Buy all</button>
             <span class="tiny dim">{why ?? eta(V.s, cost, r)}</span>
           </div>
         </li>

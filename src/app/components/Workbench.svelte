@@ -35,7 +35,7 @@
     const opts = [1, ...primes];
     const g = V.s.halls[h].spheres[i].draftGears[slot];
     const k = opts.indexOf(g);
-    G.act((st) => setGear(st, h, i, slot, opts[(k + dir + opts.length) % opts.length]));
+    G.do({ c: 'setGear', h, i, slot, p: opts[(k + dir + opts.length) % opts.length] });
     suggestion = null;
   }
   function suggest() {
@@ -44,12 +44,12 @@
       suggestion = 'No single change improves this draft.';
       return;
     }
-    G.act((st) => setDraftPeriod(st, h, r.sphere, r.period));
+    G.do({ c: 'setDraftPeriod', h, i: r.sphere, p: r.period });
     suggestion = `Moved ${SPHERES[r.sphere].name} to period ${r.period}: about ×${r.gain.toFixed(2)} income.`;
     announce(suggestion);
   }
   function doEngage() {
-    if (G.act((st) => engage(st))) announce('Engaged. A new Epoch begins.');
+    if (G.do({ c: 'engage' })) announce('Engaged. A new Epoch begins.');
   }
   function ratio(): string {
     if (!draft || fog) return '';
@@ -71,13 +71,13 @@
         <li class:off={!sp.draftMounted}>
           <div class="spread">
             <label class="row name">
-              <input type="checkbox" checked={sp.draftMounted} onchange={() => G.act((st) => toggleMount(st, h, i))}
+              <input type="checkbox" checked={sp.draftMounted} onchange={() => G.do({ c: 'toggleMount', h, i })}
                 disabled={!sp.draftMounted && mounted >= mountsAllowed(V.s, h)} />
               <span class="glyph" style:color={SPHERES[i].color}>{SPHERES[i].glyph}</span>
               <span>{SPHERES[i].name}</span>
             </label>
             <select aria-label="{SPHERES[i].name} period" value={period(sp.draftGears)}
-              onchange={(e) => G.act((st) => setDraftPeriod(st, h, i, Number((e.target as HTMLSelectElement).value)))}>
+              onchange={(e) => G.do({ c: 'setDraftPeriod', h, i, p: Number((e.target as HTMLSelectElement).value) })}>
               {#if !periods.includes(period(sp.draftGears))}<option value={period(sp.draftGears)}>{period(sp.draftGears)} (gear not cut)</option>{/if}
               {#each periods as p}<option value={p}>{p}</option>{/each}
             </select>
@@ -121,10 +121,10 @@
 
   <div class="buttons">
     <button class="primary" class:ready={changed && !reasons.length} onclick={doEngage} disabled={!changed || reasons.length > 0}>Engage</button>
-    <button onclick={() => G.act((st) => queueEngage(st, !st.queuedEngage))} disabled={!changed || reasons.length > 0} aria-pressed={V.s.queuedEngage}>
+    <button onclick={() => G.do({ c: 'queueEngage', on: !V.s.queuedEngage })} disabled={!changed || reasons.length > 0} aria-pressed={V.s.queuedEngage}>
       {V.s.queuedEngage ? 'Waiting for the Grand Conjunction…' : 'Engage at next Grand Conjunction'}
     </button>
-    {#if changed}<button onclick={() => G.act((st) => resetDraft(st))}>Discard draft</button>{/if}
+    {#if changed}<button onclick={() => G.do({ c: 'resetDraft' })}>Discard draft</button>{/if}
   </div>
   {#if changed && forfeit > 0.02 && !V.s.queuedEngage}<p class="tiny dim">Engaging now restarts the cycle and gives up the {Math.round(forfeit * 100)}% already turned.</p>{/if}
   {#if V.s.vigil === 'still'}<p class="tiny warn">The Still Hand: {Math.max(0, 3 - V.s.engagesThisNight)} Engages left tonight.</p>{/if}
@@ -145,7 +145,7 @@
         <label>within <input type="number" min="1" max="600" bind:value={maxCycleMin} style="width:4rem" /> min cycles</label>
       </div>
       {#if harmLevel === 3}
-        <label class="row small"><input type="checkbox" checked={V.s.auto.harmonist} onchange={() => G.act((st) => (st.auto.harmonist = !st.auto.harmonist))} /> Let the Harmonist retune and engage on its own</label>
+        <label class="row small"><input type="checkbox" checked={V.s.auto.harmonist} onchange={() => G.do({ c: 'auto', key: 'harmonist', value: !V.s.auto.harmonist })} /> Let the Harmonist retune and engage on its own</label>
       {/if}
     {/if}
     {#if suggestion}<p class="small">{suggestion}</p>{/if}

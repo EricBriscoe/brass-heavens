@@ -42,7 +42,7 @@
       {#if node.id === 'a.pole'}<p class="tiny dim">Needs {POLE_MIN_NODES} other stars lit ({Math.max(0, lit - (V.s.nodes['a.pole'] ? 1 : 0))} now).</p>{/if}
       {#if !V.s.nodes[node.id]}
         <div class="row">
-          <button class:ready={!why} disabled={!!why} onclick={() => G.act((st) => buyNode(st, node.id))}>Light this star</button>
+          <button class:ready={!why} disabled={!!why} onclick={() => G.do({ c: 'buyNode', id: node.id })}>Light this star</button>
           {#if why}<span class="tiny dim">{why}</span>{/if}
         </div>
       {/if}

@@ -1,5 +1,11 @@
 import { test, expect } from '@playwright/test';
 
+// These test the game, not the server: play uploads are answered locally so a run against the live
+// site never adds test players to the playtest data. (Tests that inspect uploads add their own route.)
+test.beforeEach(async ({ page }) => {
+  await page.route('**/api/ingest', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }));
+});
+
 test('crank, buy the Mainspring, and the game survives a reload', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));

@@ -16,14 +16,42 @@
 
 /* Workbench.svelte */
 .workbench .spheres { list-style: none; padding: 0; margin: 0.6rem 0 0; }
-.workbench .spheres li { padding: 0.4rem 0; border-bottom: 1px solid var(--rule); }
-.workbench .spheres li.off { opacity: 0.6; }
+.workbench .spheres > li { padding: 0.4rem 0; border-bottom: 1px solid var(--rule); }
+.workbench .spheres > li.off { opacity: 0.6; }
 .workbench .name { gap: 0.35rem; }
 .workbench .glyph { font-size: 1.05rem; }
-.workbench .gears { display: flex; flex-wrap: wrap; gap: 0.25rem; align-items: center; margin-top: 0.3rem; }
-.workbench .gear { width: 2rem; height: 2rem; padding: 0; border-radius: 50%; font-family: var(--display); font-size: 1rem; color: var(--brass-hi); border-style: dashed; }
-.workbench .gear:not(.empty) { border-style: solid; }
-.workbench .period { margin-left: 0.3rem; }
+.workbench .gears { display: flex; justify-content: flex-end; gap: 0.3rem; margin-top: 0.15rem; }
+/* Period picker: ◀ value ▶ as one control, and the list of periods under it. */
+.picker { position: relative; display: inline-flex; align-items: stretch; }
+.picker > button { border-radius: 0; }
+.picker > button + button { margin-left: -1px; }
+.picker .step { width: 1.9rem; padding: 0; font-size: 0.7rem; color: var(--brass); }
+.picker .value { min-width: 3.2rem; padding: 0.15rem 0.5rem; font-family: var(--display); font-size: 1.05rem; color: var(--brass-hi); background: var(--night-2); }
+.picker .value[aria-expanded='true'] { border-color: var(--brass); }
+.picker-list {
+  position: absolute; top: calc(100% + 0.25rem); right: 0; z-index: 5;
+  min-width: 15rem; max-height: min(18rem, 60vh); overflow-y: auto;
+  list-style: none; margin: 0; padding: 0.2rem 0;
+  background: var(--night-2); border: 1px solid var(--rule-strong);
+  box-shadow: 0 0.4rem 1.2rem rgba(0, 0, 0, 0.45);
+}
+.picker-list:focus { outline: none; }
+.picker-list:focus-visible { outline: 2px solid var(--light); outline-offset: 1px; }
+.picker-list li {
+  display: grid; grid-template-columns: 2.4rem 2.2rem 1fr; align-items: baseline; gap: 0.3rem;
+  padding: 0.25rem 0.6rem; border: 0; border-left: 2px solid transparent; cursor: pointer;
+}
+.picker-list li.active { background: var(--night-3); }
+.picker-list li[aria-selected='true'] { border-left-color: var(--brass); }
+.picker-list .p { font-family: var(--display); font-size: 1.05rem; color: var(--brass-hi); text-align: right; }
+.picker-list .now { font-size: 0.75rem; color: var(--verdigris); }
+.picker-list .rings { font-size: 0.85rem; }
+.picker-list .ring.new { color: var(--light); }
+@media (pointer: coarse) {
+  .picker > button { min-height: 2.6rem; }
+  .picker .step { width: 2.6rem; }
+  .picker-list li { padding: 0.55rem 0.6rem; }
+}
 .workbench .chips { list-style: none; padding: 0; margin: 0.3rem 0 0; display: flex; flex-wrap: wrap; gap: 0.25rem; }
 .workbench .chips li { border: 1px solid var(--rule); padding: 0 0.35rem; font-family: var(--display); }
 .workbench .chips li.new { border-color: var(--light); color: var(--light); }

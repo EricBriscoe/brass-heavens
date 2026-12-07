@@ -8,6 +8,7 @@ pub mod firmament;
 pub mod halls;
 pub mod journal;
 pub mod orrery_panel;
+pub mod period_picker;
 pub mod settings;
 pub mod stats;
 pub mod top_bar;

@@ -4,13 +4,14 @@ use crate::format::{fmt_l, fmt_time, js_to_fixed};
 use crate::game::{Src, Store};
 use crate::playtest::jnum;
 use crate::ui::announce;
+use crate::ui::panels::period_picker::PeriodPicker;
 use brass_engine::actions::{draft_changed, validate_draft, vigil_broken};
 use brass_engine::commands::{AutoSet, Command};
 use brass_engine::content::economy::econ;
 use brass_engine::content::halls::HALLS;
 use brass_engine::content::spheres::SPHERES;
 use brass_engine::decimal::js_number_to_string as js;
-use brass_engine::derived::{has, mounts_allowed, period, periods_list, primes_for, tempo};
+use brass_engine::derived::{has, mounts_allowed, period, periods_list, tempo};
 use brass_engine::harmonist::Goal;
 use brass_engine::jsmath::{pow, string_to_number};
 use brass_engine::live::{compile_hall, live};
@@ -156,18 +157,6 @@ pub fn Workbench(#[prop(optional)] in_tab: bool) -> impl IntoView {
     let goal = RwSignal::new("income");
     let max_cycle_min = RwSignal::new(Some(10.0));
 
-    let cycle = move |i: usize, slot: usize, dir: i64| {
-        let h = g.hall.get_untracked();
-        let p = g.peek(|s| {
-            let mut opts = vec![1.0];
-            opts.extend(primes_for(s, h));
-            let cur = s.halls[h].spheres[i].draft_gears[slot];
-            let k = opts.iter().position(|&o| o == cur).map_or(-1, |k| k as i64);
-            let len = opts.len() as i64;
-            opts[((k + dir + len) % len) as usize]
-        });
-        g.cmd(Command::SetGear { h, i, slot, p }, Src::Player);
-    };
     let do_engage = move |_| {
         if g.cmd(Command::Engage, Src::Player) {
             announce("Engaged. A new Epoch begins.");
@@ -191,18 +180,7 @@ pub fn Workbench(#[prop(optional)] in_tab: bool) -> impl IntoView {
 
     let sphere_row = move |i: usize| {
         let row = Memo::new(move |_| rows.with(|r| r.get(i).cloned().unwrap_or_default()));
-        let draft_p = Memo::new(move |_| row.with(|r| period(&r.draft_gears)));
         let sp = &SPHERES[i];
-        let not_cut = move || {
-            let p = draft_p.get();
-            (!periods.with(|ps| ps.contains(&p))).then(|| {
-                view! {
-                    <option value=js(p) prop:selected=true>
-                        {format!("{} (gear not cut)", js(p))}
-                    </option>
-                }
-            })
-        };
         let now_note = move || {
             row.with(|r| {
                 let (live_p, draft_p) = (period(&r.gears), period(&r.draft_gears));
@@ -213,32 +191,19 @@ pub fn Workbench(#[prop(optional)] in_tab: bool) -> impl IntoView {
                 }
             })
         };
-        let gear = move |slot: usize| {
-            let gv = move || row.with(|r| r.draft_gears.get(slot).copied().unwrap_or(1.0));
-            view! {
-                <button
-                    class="gear"
-                    class:empty=move || gv() == 1.0
-                    on:click=move |_| cycle(i, slot, 1)
-                    on:contextmenu=move |e: web_sys::MouseEvent| {
-                        e.prevent_default();
-                        cycle(i, slot, -1);
-                    }
-                    aria-label=move || {
-                        let v = gv();
-                        format!(
-                            "Gear slot {}: {}. Activate to change.",
-                            slot + 1,
-                            if v == 1.0 { "empty".to_string() } else { format!("{}-gear", js(v)) },
-                        )
-                    }
-                >
-                    {move || {
-                        let v = gv();
-                        if v == 1.0 { "·".to_string() } else { js(v) }
-                    }}
-                </button>
-            }
+        // The draft period's gears, e.g. "= 2·2·3", when it takes more than one.
+        let gears_line = move || {
+            row.with(|r| {
+                let mut gs: Vec<f64> = r
+                    .draft_gears
+                    .iter()
+                    .copied()
+                    .filter(|&x| x != 1.0)
+                    .collect();
+                gs.sort_by(f64::total_cmp);
+                (gs.len() > 1)
+                    .then(|| format!("= {}", gs.into_iter().map(js).collect::<Vec<_>>().join("·")))
+            })
         };
         view! {
             <li class:off=move || !row.with(|r| r.draft_mounted)>
@@ -257,39 +222,14 @@ pub fn Workbench(#[prop(optional)] in_tab: bool) -> impl IntoView {
                         </span>
                         <span>{sp.name}</span>
                     </label>
-                    <select
-                        aria-label=format!("{} period", sp.name)
-                        on:change=move |e| {
-                            let p = string_to_number(&event_target_value(&e));
-                            g.cmd(Command::SetDraftPeriod { h: g.hall.get_untracked(), i, p }, Src::Player);
-                        }
-                    >
-                        {not_cut}
-                        <For
-                            each=move || periods.get()
-                            key=|p| p.to_bits()
-                            children=move |p| {
-                                view! {
-                                    <option value=js(p) prop:selected=move || draft_p.get() == p>
-                                        {js(p)}
-                                    </option>
-                                }
-                            }
-                        />
-                    </select>
+                    <PeriodPicker i=i periods=periods />
                 </div>
-                <div class="gears" role="group" aria-label=format!("{} gears", sp.name)>
-                    <For
-                        each=move || 0..row.with(|r| r.draft_gears.len())
-                        key=|slot| *slot
-                        children=gear
-                    />
-                    <span class="period dim small">
-                        "= "
-                        <span class="num">{move || js(draft_p.get())}</span>
-                        {now_note}
-                    </span>
-                </div>
+                <Show when=move || { gears_line().is_some() || !now_note().is_empty() }>
+                    <div class="gears small dim">
+                        {move || gears_line().map(|t| view! { <span class="gears-line">{t}</span> })}
+                        <span>{now_note}</span>
+                    </div>
+                </Show>
             </li>
         }
     };
@@ -350,7 +290,7 @@ pub fn Workbench(#[prop(optional)] in_tab: bool) -> impl IntoView {
                 <span class="tiny dim">{move || HALLS[g.hall.get()].name}</span>
             </div>
             <p class="tiny dim">
-                "Each slot holds a gear. A sphere's period is the product of its gears. Changes wait here until you engage them."
+                "A sphere's period is the product of its gears. Changes wait here until you engage them."
             </p>
 
             <ul class="spheres">

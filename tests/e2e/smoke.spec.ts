@@ -160,3 +160,38 @@ test('crank: a fast spam of real clicks all counts', async ({ page }) => {
   for (let i = 0; i < 24; i++) await crank.click({ delay: 0 });
   await expect(page.getByLabel('Lumen', { exact: true })).toHaveText('24');
 });
+
+async function hide(page: import('@playwright/test').Page) {
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+}
+
+test('playtest: nothing is sent before the notice is answered, or after "Don\'t send my play"', async ({ page }) => {
+  const sent: string[] = [];
+  await page.route('**/api/ingest', (r) => { sent.push(r.request().postData() ?? ''); return r.fulfill({ status: 200, body: '{"ok":true}' }); });
+  await page.goto('/');
+  for (let i = 0; i < 5; i++) await page.getByRole('button', { name: 'Turn the crank' }).click();
+  await hide(page);
+  await page.waitForTimeout(500);
+  expect(sent).toHaveLength(0);
+  await page.getByRole('button', { name: 'Don’t send my play' }).click();
+  await hide(page);
+  await page.waitForTimeout(500);
+  expect(sent).toHaveLength(0);
+});
+
+test('playtest: after "That\'s fine", play is sent with crank presses batched', async ({ page }) => {
+  const recs: { k: string; d: { c?: string; n?: number } }[] = [];
+  await page.route('**/api/ingest', (r) => { recs.push(...JSON.parse(r.request().postData() ?? '{}').recs); return r.fulfill({ status: 200, body: '{"ok":true}' }); });
+  await page.goto('/');
+  const crank = page.getByRole('button', { name: 'Turn the crank' });
+  for (let i = 0; i < 20; i++) await crank.click({ delay: 0 });
+  await page.getByRole('button', { name: 'That’s fine' }).click();
+  await expect.poll(() => recs.length).toBeGreaterThan(0);
+  const cranks = recs.filter((r) => r.k === 'act' && r.d.c === 'crank');
+  expect(cranks.reduce((a, r) => a + (r.d.n ?? 1), 0)).toBe(20);
+  expect(cranks.length).toBeLessThan(20);
+  expect(recs.some((r) => r.k === 'snap')).toBe(true);
+});

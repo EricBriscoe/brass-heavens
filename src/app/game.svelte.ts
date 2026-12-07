@@ -310,8 +310,15 @@ class Game {
 
   private flushCrank(): void {
     const n = this.crankGov.take();
-    if (n) this.do(n === 1 ? { c: 'crank' } : { c: 'crank', n }, 'player', false);
+    if (!n) return;
+    const b0 = this.s.stats.beats;
+    applyCommand(this.s, { c: 'crank', n });
+    this.onCrank?.(n, this.s.stats.beats - b0);
+    this.drain();
   }
+
+  /** Crank turns applied this frame, and how many beats they moved (the playtest recorder pools these). */
+  onCrank: ((turns: number, moved: number) => void) | null = null;
 
   /** Listeners for applied commands (the playtest recorder). */
   onCommand: ((cmd: Command, src: 'player' | 'auto') => void) | null = null;
@@ -319,8 +326,7 @@ class Game {
   /** Apply a player command, then refresh the UI. Returns whether it took effect. */
   do(cmd: Command, src: 'player' | 'auto' = 'player', refresh = true): boolean {
     const ok = applyCommand(this.s, cmd);
-    // A crank at the lead cap does nothing but still counts as a turn, so it is recorded too.
-    if (ok || cmd.c === 'crank') this.onCommand?.(cmd, src);
+    if (ok) this.onCommand?.(cmd, src);
     this.drain();
     if (refresh) this.bump();
     return ok;

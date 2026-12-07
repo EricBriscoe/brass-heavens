@@ -16,6 +16,10 @@ const NAME_KEY = 'brass-heavens/player-name';
 const REC_KEY = 'brass-heavens/recording';
 const QUEUE_KEY = 'brass-heavens/telemetry-queue';
 const NOTICE_KEY = 'brass-heavens/notice-seen';
+const NOTICE_SHOWN_KEY = 'brass-heavens/notice-shown';
+/** If the notice is left unanswered this long, play is sent (it says so); answering "don't send" later deletes it. */
+const NOTICE_GRACE_MS = 120_000;
+const CRANK_RUN_MS = 1000;
 const SNAP_EVERY_PLAY_SEC = 300;
 const METRIC_EVERY_MS = 30_000;
 const FLUSH_EVERY_MS = 10_000;
@@ -49,6 +53,10 @@ class Playtest {
   private frames = 0;
   private lastS = G.s;
   private started = false;
+  private sentAny = false;
+  private noticeShown = Number(ls.get(NOTICE_SHOWN_KEY)) || 0;
+  /** Crank turns pooled into one record per second of cranking. */
+  private run: { turns: number; moved: number; gt: number; at: number } | null = null;
 
   constructor() {
     let p = ls.get(PLAYER_KEY);
@@ -60,6 +68,7 @@ class Playtest {
     this.rec = createRecorder({
       send: async (body) => {
         const r = await fetch('/api/ingest', { method: 'POST', body, headers: { 'content-type': 'application/json' }, keepalive: body.length < 60_000 });
+        if (r.ok) this.sentAny = true;
         // A batch the server will never accept is dropped rather than retried forever.
         return r.ok || r.status === 400 || r.status === 413;
       },
@@ -79,7 +88,12 @@ class Playtest {
   start(): void {
     if (this.started) return;
     this.started = true;
+    if (!this.noticeSeen && !this.noticeShown) {
+      this.noticeShown = Date.now();
+      ls.set(NOTICE_SHOWN_KEY, String(this.noticeShown));
+    }
     G.onCommand = (cmd, src) => this.command(cmd, src);
+    G.onCrank = (turns, moved) => this.crank(turns, moved);
     G.onError = (e, where) => this.error(e, where);
     G.onFlag = (what, data) => this.record('flag', { what, ...data });
     G.on((e) => {
@@ -97,16 +111,45 @@ class Playtest {
     setInterval(() => this.metric(), METRIC_EVERY_MS);
     setInterval(() => {
       this.tick();
-      void this.rec.flush();
+      this.flush();
     }, FLUSH_EVERY_MS);
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {
+        this.endRun();
         this.record('ui', { what: 'hidden' });
         this.rec.persist();
-        void this.rec.flush();
+        this.flush();
       } else this.record('ui', { what: 'visible' });
     });
-    addEventListener('pagehide', () => this.rec.persist());
+    addEventListener('pagehide', () => {
+      this.endRun();
+      this.rec.persist();
+    });
+  }
+
+  /** Send only once the player has answered the notice (or left it unanswered past the grace). */
+  private canSend(): boolean {
+    return this.enabled && (this.noticeSeen || (this.noticeShown > 0 && Date.now() - this.noticeShown > NOTICE_GRACE_MS));
+  }
+
+  private flush(): void {
+    if (this.canSend()) void this.rec.flush();
+  }
+
+  private crank(turns: number, moved: number): void {
+    const now = Date.now();
+    if (this.run && now - this.run.at >= CRANK_RUN_MS) this.endRun();
+    if (!this.run) this.run = { turns: 0, moved: 0, gt: this.gt(), at: now };
+    this.run.turns += turns;
+    this.run.moved += moved;
+  }
+
+  /** Record the pooled crank turns as one command (replays apply them at the run's start). */
+  private endRun(): void {
+    const r = this.run;
+    if (!r) return;
+    this.run = null;
+    this.rec.record('act', { c: 'crank', n: r.turns, moved: r.moved, ms: Date.now() - r.at, src: 'player' }, r.gt);
   }
 
   private lastCrank = G.crankGov.stats();
@@ -131,6 +174,7 @@ class Playtest {
   }
 
   private command(cmd: Command, src: 'player' | 'auto'): void {
+    this.endRun();
     this.record('act', { ...cmd, src });
     if (SNAP_AFTER.has(cmd.c)) this.snapshot(cmd.c);
     else if (cmd.c === 'engage' && Date.now() - this.lastEngageSnap > 60_000) {
@@ -181,6 +225,7 @@ class Playtest {
 
   /** Periodic: snapshots on play time, replaced states, milestones. */
   private tick(): void {
+    if (this.run && Date.now() - this.run.at >= CRANK_RUN_MS) this.endRun();
     const s = G.s;
     if (s !== this.lastS) {
       this.lastS = s;
@@ -203,16 +248,24 @@ class Playtest {
   acknowledge(record: boolean): void {
     this.noticeSeen = true;
     ls.set(NOTICE_KEY, '1');
-    this.setEnabled(record);
+    if (!record) {
+      // Anything sent during the grace period is deleted too.
+      if (this.sentAny) void this.forget();
+      else this.setEnabled(false);
+      return;
+    }
+    this.setEnabled(true);
     this.ui('notice', { record });
+    this.endRun();
+    this.flush();
   }
 
+  /** Turning sending off discards everything not yet sent; nothing more leaves the page. */
   setEnabled(on: boolean): void {
     if (on === this.enabled) return;
-    if (!on) this.ui('recording off');
-    void this.rec.flush();
     this.enabled = on;
     ls.set(REC_KEY, on ? 'on' : 'off');
+    if (!on) this.run = null;
     this.rec.enabled = on;
     if (on) {
       this.ui('recording on');

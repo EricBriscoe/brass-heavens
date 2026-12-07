@@ -27,6 +27,9 @@ fn works_items(s: &GameState) -> Vec<BuyItem> {
     out
 }
 
+/// Grand Conjunctions the Comet-catcher looks ahead through before giving up on a comet.
+const MAX_CATCH_CYCLES: f64 = 1e6;
+
 /// Auto-buyers (Apprentice: mass; Journeyman: works). Safe to run offline.
 pub fn auto_buy(s: &mut GameState) {
     if has(s, "a.journeyman") && s.auto.works {
@@ -115,6 +118,12 @@ pub fn comet_catch(s: &mut GameState) -> bool {
             return false;
         }
         k += 1.0;
+        // A real comet is at most one interval away: a few hundred cycles (a cycle is over half a
+        // window). Further out (a crafted comet time) TypeScript scans on, perhaps forever, to the
+        // same answer: the window is more than a cycle away, so there is nothing to engage for.
+        if k > MAX_CATCH_CYCLES {
+            return false;
+        }
     }
     let lead = start + w / 2.0 - cycle; // engage resets the beat, so the next GC is one cycle away
     if lead <= 0.0 && lead > -w / 4.0 {

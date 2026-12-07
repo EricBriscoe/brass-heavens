@@ -256,3 +256,13 @@ pub fn fmt_time(sec: f64) -> String {
     }
     format!("{m}:{ss}")
 }
+
+/// `fmt_log` in the player's current notation (`fmtLog(l)`).
+pub fn fmt_l(l: f64) -> String {
+    fmt_log(l, notation())
+}
+
+/// `fmt_dec` in the player's current notation (`fmt(decimal)`).
+pub fn fmt_d(x: Decimal) -> String {
+    fmt_dec(x, notation())
+}

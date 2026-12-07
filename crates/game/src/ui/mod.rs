@@ -1,7 +1,24 @@
-//! Leptos components that need no engine: dialogs, toasts, screen-reader announcements.
+//! The game's Leptos UI: the app shell, its panels, dialogs, toasts and screen-reader announcements.
 
+pub mod app;
 pub mod modal;
+pub mod panels;
 pub mod toasts;
+
+use leptos::prelude::*;
+use std::rc::Rc;
+
+/// A question waiting in the "Are you sure?" dialog.
+#[derive(Clone)]
+pub struct ConfirmReq {
+    pub text: String,
+    pub ok: String,
+    pub run: Rc<dyn Fn()>,
+}
+
+/// Context: ask the player to confirm something (see [`Confirm::ask`] in `app.rs`).
+#[derive(Clone, Copy)]
+pub struct Confirm(pub RwSignal<Option<ConfirmReq>, LocalStorage>);
 
 /// Screen-reader announcement (`ariaNotify` where supported, else the polite `#live-region`).
 pub fn announce(text: &str) {

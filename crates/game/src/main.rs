@@ -1,20 +1,35 @@
-//! Brass Heavens in the browser (Rust/WASM port in progress; see docs/superpowers/plans/2026-12-07-rust-port.md).
+//! Brass Heavens in the browser: mounts the game into `#app` and starts the clock.
 
-use brass_engine::decimal::Decimal;
+use brass_game::browser;
+use brass_game::game::Store;
+use brass_game::ui::app::App;
 use leptos::prelude::*;
-
-#[component]
-fn App() -> impl IntoView {
-    let (lumen, set_lumen) = signal(Decimal::ZERO);
-    view! {
-        <main>
-            <p aria-label="Lumen">{move || lumen.get().to_string()}</p>
-            <button on:click=move |_| set_lumen.update(|l| *l = *l + Decimal::from(1.0))>"Turn the crank"</button>
-        </main>
-    }
-}
+use wasm_bindgen::JsCast;
 
 fn main() {
-    console_error_panic_hook::set_once();
-    leptos::mount::mount_to_body(App);
+    let store = Store::new();
+    // A panic is reported like any other error; the console still gets the message.
+    std::panic::set_hook(Box::new(move |info| {
+        console_error_panic_hook::hook(info);
+        store.report_error(&info.to_string(), "", "panic");
+    }));
+    let root = browser::document()
+        .get_element_by_id("app")
+        .and_then(|e| e.dyn_into::<web_sys::HtmlElement>().ok())
+        .expect("#app");
+    let handle = leptos::mount::mount_to(root, move || {
+        provide_context(store);
+        view! { <App /> }
+    });
+    handle.forget();
+    store.start();
+    if !store.sandbox && !cfg!(debug_assertions) {
+        let win: web_sys::EventTarget = browser::window().into();
+        browser::listen::<web_sys::Event>(&win, "load", |_| {
+            let _ = browser::window()
+                .navigator()
+                .service_worker()
+                .register("/sw.js");
+        });
+    }
 }

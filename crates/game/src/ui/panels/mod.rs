@@ -1,0 +1,30 @@
+//! The game's panels, one per Svelte component. Each reads the game through `expect_context::<Store>()`.
+
+pub mod almanac;
+pub mod codex;
+pub mod ending;
+pub mod ephemeris;
+pub mod firmament;
+pub mod halls;
+pub mod journal;
+pub mod orrery_panel;
+pub mod settings;
+pub mod stats;
+pub mod top_bar;
+pub mod vigils;
+pub mod workbench;
+pub mod works;
+pub use almanac::Almanac;
+pub use codex::Codex;
+pub use ending::Ending;
+pub use ephemeris::Ephemeris;
+pub use firmament::Firmament;
+pub use halls::Halls;
+pub use journal::Journal;
+pub use orrery_panel::OrreryPanel;
+pub use settings::Settings;
+pub use stats::Stats;
+pub use top_bar::TopBar;
+pub use vigils::Vigils;
+pub use workbench::Workbench;
+pub use works::Works;

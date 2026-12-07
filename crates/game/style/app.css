@@ -1,0 +1,11 @@
+/* App shell (App.svelte's scoped styles). */
+.dawn-wash { position: fixed; inset: 0; pointer-events: none; z-index: 30; background: radial-gradient(ellipse at 50% 110%, rgba(240, 160, 140, 0.55), rgba(240, 207, 106, 0.25) 45%, rgba(14, 22, 40, 0) 75%); mix-blend-mode: screen; animation: dawn 2.6s ease-in-out forwards; }
+@keyframes dawn { 0% { opacity: 0; } 35% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .dawn-wash { display: none; } }
+:root.reduce-motion .dawn-wash { display: none; }
+.prompts { position: fixed; left: 50%; transform: translateX(-50%); top: 4.2rem; z-index: 16; display: flex; flex-direction: column; gap: 0.5rem; width: max-content; max-width: min(34rem, 92vw); }
+.notice, .sandbox { background: var(--night-2); border: 1px solid var(--brass); padding: 0.6rem 0.8rem; }
+.sandbox { position: fixed; left: 50%; transform: translateX(-50%); z-index: 16; max-width: min(34rem, 92vw); }
+.notice p { margin: 0 0 0.5rem; }
+.sandbox { border-color: var(--verdigris); color: var(--verdigris); top: auto; bottom: 8.5rem; }
+.sound { background: var(--night-2); border: 1px solid var(--brass); padding: 0.6rem 0.8rem; display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; max-width: min(30rem, 92vw); }

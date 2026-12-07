@@ -73,6 +73,35 @@ test('journal pages that arrive together share one toast that counts them', asyn
   await expect(toasts).toContainText('2 new journal pages. Open the Journal to read them.');
 });
 
+test('playtest: what happens while the player is away is recorded too', async ({ context }) => {
+  const ok = { status: 200, contentType: 'application/json', body: '{"ok":true}' };
+  const first = await context.newPage();
+  await first.route('**/api/ingest', (r) => r.fulfill(ok));
+  await first.goto('/');
+  await first.getByRole('button', { name: 'That’s fine' }).click();
+  await windMainspring(first);
+  await first.close({ runBeforeUnload: true }); // saves on the way out
+  // Ten minutes away, and the Mainspring's journal page not yet written: catching up writes it.
+  const page = await context.newPage();
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('seeded')) return;
+    sessionStorage.setItem('seeded', '1');
+    const s = JSON.parse(localStorage.getItem('brass-heavens/save')!);
+    delete s.journal.spring;
+    s.savedAt = Date.now() - 600_000;
+    localStorage.setItem('brass-heavens/save', JSON.stringify(s));
+  });
+  const sent: string[] = []; // this page's uploads only
+  await page.route('**/api/ingest', (r) => {
+    sent.push(r.request().postData() ?? '');
+    return r.fulfill(ok);
+  });
+  await page.goto('/');
+  await expect
+    .poll(() => sent.some((b) => b.includes('"k":"ev"') && b.includes('"spring"')), { timeout: 30_000 })
+    .toBe(true);
+});
+
 test('phone width shows the orrery and the panels', async ({ browser }) => {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await page.goto('/');

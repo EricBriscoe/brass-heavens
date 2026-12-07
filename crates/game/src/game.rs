@@ -670,7 +670,12 @@ impl Store {
             }
         });
         if gap > 5.0 {
-            self.catch_up(gap);
+            // The catch-up's events stay in the state: the first frame shows them and, recording
+            // having started by then (below), records them.
+            let almanac = with_mut(|g| g.catch_up(gap));
+            if almanac.is_some() {
+                self.almanac.set(almanac);
+            }
         }
         with_mut(|g| g.last_wall = browser::now());
         browser::every_frame(move |now| {

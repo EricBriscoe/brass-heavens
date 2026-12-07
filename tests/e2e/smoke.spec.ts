@@ -38,6 +38,32 @@ test('a second tab pauses and can take over', async ({ context }) => {
   await expect(a.getByText('The orrery is running in another tab')).toBeVisible();
 });
 
+test('a tab opened while another is playing leaves that one playing, with its progress', async ({ context }) => {
+  const a = await context.newPage();
+  await a.goto('/');
+  const crank = a.getByRole('button', { name: 'Turn the crank' });
+  const setHidden = (h: boolean) => {
+    Object.defineProperty(document, 'hidden', { value: h, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  };
+  for (let i = 0; i < 5; i++) await crank.click();
+  await a.evaluate(setHidden, true); // saves at 5 Lumen
+  await a.evaluate(setHidden, false);
+  for (let i = 0; i < 4; i++) await crank.click();
+  const b = await context.newPage();
+  await b.goto('/');
+  await expect(b.getByText('The orrery is running in another tab')).toBeVisible();
+  await b.close();
+  await a.bringToFront();
+  await crank.click();
+  await a.evaluate(setHidden, true); // the next save
+  await a.evaluate(setHidden, false);
+  await a.waitForTimeout(300);
+  await expect(a.getByText('The orrery is running in another tab')).not.toBeVisible();
+  await a.reload(); // pagehide saves; the reload loads what was saved
+  await expect(a.getByLabel('Lumen', { exact: true })).toHaveText('10');
+});
+
 test('phone width shows the orrery and the panels', async ({ browser }) => {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await page.goto('/');

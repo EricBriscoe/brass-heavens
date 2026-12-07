@@ -701,7 +701,12 @@ impl Store {
                     was && !lock.active()
                 });
                 if lost {
-                    store.save();
+                    // Taken over: this tab was playing, so keep its progress. A "here" answers this
+                    // tab's own hello: another tab is already playing and this one's copy is the
+                    // stale one, which must not overwrite that tab's save.
+                    if matches!(m, LockMsg::Take { .. }) {
+                        store.save();
+                    }
                     store.other_tab.set(true);
                 }
             },

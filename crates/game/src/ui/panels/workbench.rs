@@ -354,6 +354,13 @@ pub fn Workbench(#[prop(optional)] in_tab: bool) -> impl IntoView {
                         }
                     }}
                 </button>
+                <button
+                    on:click=move |_| g.audition(None)
+                    disabled=move || { g.read(|s| s.settings.muted) || mounted.get() == 0 }
+                    title="Ring the drafted tuning once"
+                >
+                    "Listen"
+                </button>
                 <Show when=move || changed.get()>
                     <button on:click=move |_| {
                         g.cmd(Command::ResetDraft, Src::Player);

@@ -3,7 +3,7 @@
 use crate::actions::{engage, set_draft_period};
 use crate::content::halls::HALLS;
 use crate::derived::{
-    has, limit, log_g, log_mass, mounts_allowed, period, periods_list, primes_for, primes_unlocked,
+    has, limit, log_g, log_mass, mounts_allowed, periods_list, primes_for, primes_unlocked,
     strength, tempo,
 };
 use crate::js::{Json, json_string};
@@ -613,57 +613,6 @@ pub fn harmonize(
         apply_periods(s, hall, &idx, &r.periods);
     }
     r
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Suggestion {
-    pub sphere: usize,
-    pub period: f64,
-    pub gain: f64,
-}
-
-/// One change to the current draft that most improves income, or None.
-pub fn suggest_one_change(s: &GameState, hall: usize) -> Option<Suggestion> {
-    let sp = &s.halls[hall].spheres;
-    let idx: Vec<usize> = (0..sp.len())
-        .filter(|&i| sp[i].owned && sp[i].draft_mounted)
-        .collect();
-    if idx.is_empty() {
-        return None;
-    }
-    let inp = build_search_input(s, hall, Goal::Income, 3600.0);
-    let mut ev = Evaluator::new(&inp);
-    let ms: Vec<f64> = idx.iter().map(|&i| log_mass(s, hall, i)).collect();
-    let ps: Vec<f64> = idx.iter().map(|&i| period(&sp[i].draft_gears)).collect();
-    let base = score(&mut ev, &inp, inp.max_cycle, &ps, &ms);
-    let c: Vec<f64> = inp
-        .candidates
-        .iter()
-        .copied()
-        .filter(|&p| p <= inp.max_cycle)
-        .take(200)
-        .collect();
-    let mut best = None;
-    let mut best_v = base;
-    for k in 0..idx.len() {
-        for &p in &c {
-            if ps.contains(&p) {
-                continue;
-            }
-            let mut next = ps.clone();
-            next[k] = p;
-            let v = score(&mut ev, &inp, inp.max_cycle, &next, &ms);
-            if v > best_v + 1e-6 {
-                best_v = v;
-                best = Some(Suggestion {
-                    sphere: idx[k],
-                    period: p,
-                    gain: pow(10.0, v - base),
-                });
-            }
-        }
-    }
-    best
 }
 
 /// Changes whenever the Harmonist's answer could change (spheres, depth, gears, limit, rules).

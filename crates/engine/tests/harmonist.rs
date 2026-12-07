@@ -3,9 +3,7 @@
 mod common;
 
 use brass_engine::derived::periods_from;
-use brass_engine::harmonist::{
-    Goal, SearchInput, build_search_input, eval_tuning, search_tuning, suggest_one_change,
-};
+use brass_engine::harmonist::{Goal, SearchInput, build_search_input, eval_tuning, search_tuning};
 use brass_engine::jsmath::{log10, pow};
 use brass_engine::math::mulberry32;
 use brass_engine::resonance::all_res;
@@ -151,19 +149,6 @@ fn bright_goal_prefers_the_larger_chord_within_the_cap() {
     assert!(
         eval_tuning(&base, &br.periods, None).full > eval_tuning(&base, &inc.periods, None).full
     );
-}
-
-#[test]
-fn suggest_one_change_proposes_an_improving_single_change_or_null_at_a_local_best() {
-    let s = tuned_with(
-        &[1.0, 2.0, 4.0],
-        Tuned {
-            depth: 2.0,
-            ..Tuned::default()
-        },
-    );
-    let sug = suggest_one_change(&s, 0).expect("a suggestion");
-    assert!(sug.gain > 1.0);
 }
 
 #[test]

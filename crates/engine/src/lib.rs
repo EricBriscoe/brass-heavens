@@ -109,7 +109,6 @@
 //! | `harmonist.ts` | `buildSearchInput` | [`harmonist::build_search_input`] |
 //! | `harmonist.ts` | `applyPeriods` | [`harmonist::apply_periods`] |
 //! | `harmonist.ts` | `harmonize` | [`harmonist::harmonize`] |
-//! | `harmonist.ts` | `suggestOneChange` | [`harmonist::suggest_one_change`] → [`harmonist::Suggestion`] |
 //! | `harmonist.ts` | `tuningSignature` | [`harmonist::tuning_signature`] |
 //! | `journalHooks.ts` | `checkJournal` | [`journal_hooks::check_journal`] |
 //! | `live.ts` | `HallLive` | [`live::HallLive`] |

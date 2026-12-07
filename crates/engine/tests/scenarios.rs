@@ -20,7 +20,7 @@ use brass_engine::derived::{
     limit, log_g, log_global, mounts_allowed, offline_cap_sec, period, periods_available,
     periods_list, primes_for, primes_unlocked, strength, tempo,
 };
-use brass_engine::harmonist::{Goal, harmonize, suggest_one_change, tuning_signature};
+use brass_engine::harmonist::{Goal, harmonize, tuning_signature};
 use brass_engine::js::{Json, json_string, parse_json, revive_numbers};
 use brass_engine::live::live;
 use brass_engine::math::mulberry32;
@@ -130,15 +130,8 @@ fn exec(s: &mut GameState, op: &[Json]) -> Json {
             auto_buy(s);
             Json::Null
         }
-        "s" => suggestion(s, op[1].as_f64().unwrap() as usize),
         _ => panic!("unknown op {tag}"),
     }
-}
-
-fn suggestion(s: &GameState, hall: usize) -> Json {
-    suggest_one_change(s, hall).map_or(Json::Null, |r| {
-        Json::Arr(vec![num(r.sphere as f64), num(r.period), num(r.gain)])
-    })
 }
 
 fn digest(s: &GameState) -> Json {
@@ -362,7 +355,6 @@ fn probe(s: &GameState) -> Json {
         ),
         ("engageL", num(l.engage_l)),
         ("allL", num(l.all_l)),
-        ("suggest", suggestion(s, 0)),
         (
             "gates",
             Json::Arr(vec![

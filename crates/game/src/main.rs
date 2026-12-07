@@ -10,6 +10,10 @@ fn main() {
     let store = Store::new();
     // A panic is reported like any other error; the console still gets the message.
     std::panic::set_hook(Box::new(move |info| {
+        // Once the game has stopped, later panics are its views failing to read it: stay quiet.
+        if brass_game::game::crashed() {
+            return;
+        }
         console_error_panic_hook::hook(info);
         store.report_error(&info.to_string(), "", "panic");
     }));

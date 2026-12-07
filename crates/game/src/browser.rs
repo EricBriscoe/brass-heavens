@@ -145,11 +145,18 @@ pub fn every_frame(mut f: impl FnMut(f64) -> bool + 'static) {
     type Slot = Rc<RefCell<Option<Closure<dyn FnMut(f64)>>>>;
     let cb: Slot = Rc::new(RefCell::new(None));
     let again = cb.clone();
+    // The next frame is asked for before the body runs, so a failure in the body (which aborts
+    // it) does not stop the loop; a body that returns false cancels it.
     *cb.borrow_mut() = Some(Closure::new(move |t: f64| {
-        if f(t)
-            && let Some(c) = again.borrow().as_ref()
+        let next = again.borrow().as_ref().and_then(|c| {
+            window()
+                .request_animation_frame(c.as_ref().unchecked_ref())
+                .ok()
+        });
+        if !f(t)
+            && let Some(id) = next
         {
-            let _ = window().request_animation_frame(c.as_ref().unchecked_ref());
+            let _ = window().cancel_animation_frame(id);
         }
     }));
     if let Some(c) = cb.borrow().as_ref() {

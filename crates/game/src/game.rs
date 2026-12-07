@@ -9,8 +9,8 @@ use crate::format::{js_to_fixed, set_notation};
 use crate::helpers::rate_log;
 use crate::pacing::newly_reached;
 use crate::playtest::{FLUSH_EVERY_MS, GameView, METRIC_EVERY_MS, Playtest, jnum};
-use crate::saveguard::SaveGuard;
-use crate::store::{SAVE_KEYS, ToastKind, Toasts, clear_saves, load_save, write_save};
+use crate::saveguard::{KeyValue, SaveGuard};
+use crate::store::{SAVE_KEYS, SaveStore, ToastKind, Toasts, clear_saves, load_save, write_save};
 use crate::tablock::{LockMsg, TabLock};
 use brass_engine::advance::{AdvanceOpts, AdvanceReport, advance_time, catch_up};
 use brass_engine::automation::{
@@ -158,6 +158,22 @@ type Listener = Rc<dyn Fn(&GameEvent)>;
 thread_local! {
     static GAME: RefCell<Option<Game>> = const { RefCell::new(None) };
     static LISTENERS: RefCell<Vec<Listener>> = const { RefCell::new(Vec::new()) };
+    /// A failure stopped the game in the middle of a step (release builds abort on panic, so the
+    /// borrow stays held). Nothing reads, runs or saves the game after that.
+    static CRASHED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// The failure that stopped the game, kept so the next page load can report it to the playtest.
+const CRASH_KEY: &str = "brass-heavens/crash";
+
+/// The game stopped after a failure; see [`Store::crash`].
+pub fn crashed() -> bool {
+    CRASHED.with(|c| c.get())
+}
+
+/// The game is not in the middle of a step (no borrow is held).
+fn game_free() -> bool {
+    GAME.with(|g| g.try_borrow_mut().is_ok())
 }
 
 fn with<R>(f: impl FnOnce(&Game) -> R) -> R {
@@ -353,6 +369,12 @@ impl Store {
 
     /// An error somewhere in the game: recorded, and the player told once.
     pub fn report_error(&self, msg: &str, stack: &str, place: &str) {
+        if crashed() {
+            return;
+        }
+        if !game_free() {
+            return self.crash(msg, place);
+        }
         let first = with_mut(|g| {
             let gt = g.s.clock;
             if g.recording {
@@ -365,6 +387,18 @@ impl Store {
         }
     }
 
+    /// A failure left the game part-way through a step, so it cannot safely run or be saved again.
+    /// Stop, keep the failure for the next load to report, and ask the player to reload: they carry
+    /// on from the last save. Uses only the DOM, as the game state and its views are unusable.
+    pub fn crash(&self, msg: &str, place: &str) {
+        if CRASHED.with(|c| c.replace(true)) {
+            return;
+        }
+        let rec = json!({ "where": place, "msg": msg, "build": BUILD });
+        KeyValue::set(&Local, CRASH_KEY, &rec.to_string());
+        show_crash();
+    }
+
     /// A UI moment for the playtest record (`{what, ...data}`).
     pub fn ui(&self, what: &str, data: Value) {
         with_mut(|g| {
@@ -374,7 +408,7 @@ impl Store {
     }
 
     pub fn save(&self) {
-        if self.other_tab.get_untracked() {
+        if self.other_tab.get_untracked() || crashed() {
             return;
         }
         let r = with_mut(|g| g.save());
@@ -640,6 +674,9 @@ impl Store {
         }
         with_mut(|g| g.last_wall = browser::now());
         browser::every_frame(move |now| {
+            if crashed() {
+                return false;
+            }
             store.frame(now);
             true
         });
@@ -891,6 +928,18 @@ impl Store {
             g.pt.snapshot("session start", now, &g.s);
             g.milestones(true);
             g.seen_gen = g.generation;
+            // The failure that stopped the previous page, if any.
+            if let Some(text) = KeyValue::get(&Local, CRASH_KEY) {
+                SaveStore::remove(&Local, CRASH_KEY);
+                let v: Value = serde_json::from_str(&text).unwrap_or_default();
+                let field = |k: &str| v[k].as_str().unwrap_or_default().to_string();
+                let msg = format!(
+                    "{} (stopped the game; build {})",
+                    field("msg"),
+                    field("build")
+                );
+                g.pt.error(&field("where"), &msg, "", BUILD, now, gt);
+            }
         });
         browser::every(METRIC_EVERY_MS as i32, move || with_mut(|g| g.metric()));
         browser::every(FLUSH_EVERY_MS as i32, move || {
@@ -1127,4 +1176,38 @@ async fn send_batch(body: String, keepalive: bool) -> bool {
     let status = browser::post_json("/api/ingest", &body, keepalive).await;
     // A batch the server will never accept (bad, too large, or for a deleted player) is dropped.
     (200..300).contains(&status) || matches!(status, 400 | 410 | 413)
+}
+
+/// The alert shown when the game has stopped, built with the DOM alone. A modal dialog, so it sits
+/// above any dialog already open and takes the focus.
+fn show_crash() {
+    use wasm_bindgen::JsCast;
+    let doc = browser::document();
+    let Some(body) = doc.body() else { return };
+    let el = |tag: &str| doc.create_element(tag).ok();
+    let (Some(dialog), Some(alert), Some(text), Some(button)) =
+        (el("dialog"), el("div"), el("p"), el("button"))
+    else {
+        return;
+    };
+    let _ = dialog.set_attribute("class", "crash");
+    let _ = dialog.set_attribute("aria-label", "The orrery stopped");
+    let _ = alert.set_attribute("role", "alert");
+    text.set_text_content(Some(
+        "The orrery stopped after an error. Reload the page to carry on from your last save.",
+    ));
+    let _ = button.set_attribute("type", "button");
+    button.set_text_content(Some("Reload"));
+    let reload = wasm_bindgen::closure::Closure::<dyn FnMut()>::new(|| {
+        let _ = browser::window().location().reload();
+    });
+    let _ = button.add_event_listener_with_callback("click", reload.as_ref().unchecked_ref());
+    reload.forget();
+    let _ = alert.append_child(&text);
+    let _ = alert.append_child(&button);
+    let _ = dialog.append_child(&alert);
+    let _ = body.append_child(&dialog);
+    if let Ok(d) = dialog.dyn_into::<web_sys::HtmlDialogElement>() {
+        let _ = d.show_modal();
+    }
 }

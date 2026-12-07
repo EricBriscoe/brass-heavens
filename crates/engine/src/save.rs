@@ -2,9 +2,9 @@
 //! TypeScript one byte for byte: camelCase keys in `newGame` order, Decimals as break_infinity
 //! strings, non-finite numbers as `{"$n":"-Infinity"}`.
 
+use crate::content::economy::econ;
 use crate::decimal::Decimal;
-use crate::js::{Json, json_string_tagged, parse_json};
-use crate::jsmath::string_to_number;
+use crate::js::{Json, json_string_tagged, parse_json, revive_numbers};
 use crate::state::{
     AutoSettings, GameState, HallState, HarmonistGoal, Notation, Record, ReducedMotion, ResState,
     SAVE_VERSION, Settings, SphereSlot, Star, Stats, Works, new_game,
@@ -199,22 +199,6 @@ pub fn serialize(s: &GameState) -> String {
     json_string_tagged(&to_json(s))
 }
 
-/// The `JSON.parse` reviver: `{"$n": "..."}` (and nothing else) becomes `Number("...")`.
-fn revive(v: &mut Json) {
-    match v {
-        Json::Arr(a) => a.iter_mut().for_each(revive),
-        Json::Obj(kv) => {
-            kv.iter_mut().for_each(|(_, x)| revive(x));
-            if let [(k, Json::Str(n))] = kv.as_slice()
-                && k == "$n"
-            {
-                *v = Json::Num(string_to_number(n));
-            }
-        }
-        _ => {}
-    }
-}
-
 /// Copy known keys from raw onto base; plain objects are merged one level deep.
 fn merge(base: &mut Json, raw: &Json) {
     let Json::Obj(kv) = raw else {
@@ -366,8 +350,9 @@ fn read_state(
         depth: w.num("depth")?,
         prime3: w.flag("prime3")?,
     };
-    // TypeScript pads gears up to the depth (and would never finish for an endless one).
-    if !(works.depth.abs() <= 1024.0) {
+    // Already checked in `deserialize` (a new game's depth is in range too); kept here because
+    // the gears are padded to this depth below.
+    if !(works.depth >= 1.0 && works.depth < econ().depth_costs.len() as f64) {
         return Err(damaged("works"));
     }
 
@@ -511,7 +496,7 @@ fn read_state(
 /// on; keys the game does not know are dropped.
 pub fn deserialize(text: &str) -> Result<GameState, SaveError> {
     let mut raw = parse_json(text).map_err(SaveError)?;
-    revive(&mut raw);
+    revive_numbers(&mut raw);
     let version = match raw.get("version") {
         Some(Json::Num(v)) if raw.is_obj() => *v,
         _ => return Err(SaveError("Not a Brass Heavens save.".into())),
@@ -540,6 +525,15 @@ pub fn deserialize(text: &str) -> Result<GameState, SaveError> {
     });
     if !halls_ok {
         return Err(damaged("halls"));
+    }
+    // Gear trains are filled out to the depth, so a crafted depth must not run away (as in
+    // TypeScript, before anything else is read).
+    if let Some(d) = raw.get("works").and_then(|w| w.get("depth")) {
+        let ok = matches!(d, Json::Num(n)
+            if n.fract() == 0.0 && *n >= 1.0 && *n < econ().depth_costs.len() as f64);
+        if !ok {
+            return Err(damaged("works"));
+        }
     }
     let mut m = to_json(&new_game(0.0));
     merge(&mut m, &raw);
@@ -574,11 +568,24 @@ pub fn deserialize(text: &str) -> Result<GameState, SaveError> {
     read_state(&m, lumen, lumen_night, lumen_total)
 }
 
+/// lz-string's `compressToBase64`. The lz-str crate (0.2.1) pads one `=` too many, so the padding
+/// is redone the way the JavaScript library does it.
+fn compress_to_base64(text: &str) -> String {
+    let mut out = lz_str::compress_to_base64(text)
+        .trim_end_matches('=')
+        .to_string();
+    let pad = match out.len() % 4 {
+        1 => "===",
+        2 => "==",
+        3 => "=",
+        _ => "",
+    };
+    out.push_str(pad);
+    out
+}
+
 pub fn export_string(s: &GameState) -> String {
-    format!(
-        "{PREFIX}{}",
-        lz_str::compress_to_base64(serialize(s).as_str())
-    )
+    format!("{PREFIX}{}", compress_to_base64(&serialize(s)))
 }
 
 /// `String.prototype.trim`: JavaScript white space and line terminators.

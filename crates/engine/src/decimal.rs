@@ -52,6 +52,77 @@ fn is_safe_integer(x: f64) -> bool {
     is_integer(x) && x.abs() <= 9_007_199_254_740_991.0
 }
 
+/// The significant digits of a positive double's exact decimal value, when there are few enough
+/// (at most 18 matter) that it can sit exactly halfway between two shortest outputs.
+fn exact_digits(x: f64) -> Option<String> {
+    let bits = x.to_bits();
+    let biased = ((bits >> 52) & 0x7ff) as i32;
+    let fraction = bits & ((1u64 << 52) - 1);
+    let (mut m, mut e) = if biased == 0 {
+        (fraction, -1074)
+    } else {
+        (fraction | 1 << 52, biased - 1075)
+    };
+    if m == 0 {
+        return None;
+    }
+    let zeros = m.trailing_zeros();
+    m >>= zeros;
+    e += zeros as i32;
+    // x = m·2^e with m odd: m·2^e (e >= 0) or m·5^-e (e < 0) holds its digits. Past these bounds
+    // there are more than 18 of them. Digits ending in zeros never make a tie: the two neighbours
+    // would be 10^z apart with z <= e, and two outputs that far apart cannot both read back as x.
+    let v = match e {
+        0..=74 => u128::from(m) << e,
+        -27..=-1 => u128::from(m) * 5u128.pow(e.unsigned_abs()),
+        _ => return None,
+    };
+    Some(v.to_string())
+}
+
+/// `"129"` → `"130"`, or `None` when the carry adds a digit.
+fn increment(digits: &str) -> Option<String> {
+    let mut d = digits.as_bytes().to_vec();
+    for i in (0..d.len()).rev() {
+        if d[i] < b'9' {
+            d[i] += 1;
+            return String::from_utf8(d).ok();
+        }
+        d[i] = b'0';
+    }
+    None
+}
+
+/// ECMAScript's digits s and exponent n for x > 0 (x = 0.s × 10^n): the fewest digits that read
+/// back as x, the closest to x among those, and on an exact tie the even one. Rust's shortest
+/// output is the same, except that it breaks exact ties upward (94253725651651.625 → …63, where
+/// V8 has …62). From the worker port (crates/worker/src/js.rs), which found the difference.
+fn shortest_digits(x: f64) -> (String, i32) {
+    let sci = format!("{x:e}");
+    let (mantissa, exp) = sci.split_once('e').unwrap_or((&sci, "0"));
+    let digits: String = mantissa.chars().filter(|c| *c != '.').collect();
+    let n = exp.parse::<i32>().unwrap_or(0) + 1;
+    if let Some(exact) = exact_digits(x)
+        && exact.len() == digits.len() + 1
+        && exact.ends_with('5')
+    {
+        let low = exact[..digits.len()].to_string();
+        let even = if low.ends_with(['0', '2', '4', '6', '8']) {
+            Some(low)
+        } else {
+            increment(&low)
+        };
+        if let Some(even) = even
+            && even != digits
+            && !even.ends_with('0')
+            && format!("0.{even}e{n}").parse::<f64>() == Ok(x)
+        {
+            return (even, n);
+        }
+    }
+    (digits, n)
+}
+
 /// JavaScript's `String(x)` for a number (ECMAScript Number::toString with radix 10).
 pub fn js_number_to_string(x: f64) -> String {
     if x.is_nan() {
@@ -66,12 +137,8 @@ pub fn js_number_to_string(x: f64) -> String {
     if x.is_infinite() {
         return "Infinity".into();
     }
-    // Shortest round-trip digits, as JavaScript requires: "d.ddde±x".
-    let sci = format!("{x:e}");
-    let (mant, exp) = sci.split_once('e').unwrap();
-    let digits: String = mant.chars().filter(|c| *c != '.').collect();
+    let (digits, n) = shortest_digits(x);
     let k = digits.len() as i32;
-    let n = exp.parse::<i32>().unwrap() + 1;
     if k <= n && n <= 21 {
         format!("{digits}{}", "0".repeat((n - k) as usize))
     } else if 0 < n && n <= 21 {
@@ -87,6 +154,83 @@ pub fn js_number_to_string(x: f64) -> String {
             format!("{}.{}e{sign}{e}", &digits[..1], &digits[1..])
         }
     }
+}
+
+/// Add one to a string of decimal digits (carrying; may grow by a digit).
+fn increment_digits(d: &mut Vec<u8>) {
+    for i in (0..d.len()).rev() {
+        if d[i] == b'9' {
+            d[i] = b'0';
+        } else {
+            d[i] += 1;
+            return;
+        }
+    }
+    d.insert(0, b'1');
+}
+
+/// `Number.prototype.toFixed(digits)`: rounds the exact binary value, ties away from zero.
+pub fn js_to_fixed(x: f64, digits: usize) -> String {
+    if !x.is_finite() || x.abs() >= 1e21 {
+        return js_number_to_string(x);
+    }
+    let neg = x < 0.0;
+    // Every double has a finite decimal expansion of at most 1074 fractional digits.
+    let exact = format!("{:.1100}", x.abs());
+    let (int_part, frac_part) = exact.split_once('.').expect("fractional digits");
+    let mut d: Vec<u8> = int_part
+        .bytes()
+        .chain(frac_part.bytes().take(digits))
+        .collect();
+    if frac_part.as_bytes()[digits] >= b'5' {
+        increment_digits(&mut d);
+    }
+    let body = String::from_utf8(d).expect("ascii");
+    let out = if digits == 0 {
+        body
+    } else {
+        let (i, f) = body.split_at(body.len() - digits);
+        format!("{i}.{f}")
+    };
+    if neg { format!("-{out}") } else { out }
+}
+
+/// `Number.prototype.toExponential(digits)`: rounds the exact binary value, ties away from zero.
+pub fn js_to_exponential(x: f64, digits: usize) -> String {
+    if !x.is_finite() {
+        return js_number_to_string(x);
+    }
+    let sign = if x < 0.0 { "-" } else { "" };
+    let (mut d, e): (Vec<u8>, i64) = if x == 0.0 {
+        (vec![b'0'; digits + 1], 0)
+    } else {
+        // A double has at most 767 significant decimal digits.
+        let exact = format!("{:.800e}", x.abs());
+        let (mant, exp) = exact.split_once('e').expect("exponent");
+        let all: Vec<u8> = mant.bytes().filter(|c| *c != b'.').collect();
+        let mut d = all[..=digits].to_vec();
+        let mut e: i64 = exp.parse().expect("exponent");
+        if all[digits + 1] >= b'5' {
+            increment_digits(&mut d);
+            if d.len() > digits + 1 {
+                d.pop();
+                e += 1;
+            }
+        }
+        (d, e)
+    };
+    let mut out = String::from(sign);
+    out.push(d.remove(0) as char);
+    if digits > 0 {
+        out.push('.');
+        out.push_str(std::str::from_utf8(&d).expect("ascii"));
+    }
+    out.push_str(&if e < 0 {
+        format!("e-{}", -e)
+    } else {
+        format!("e+{e}")
+    });
+    out
 }
 
 /// JavaScript's `parseFloat`: the longest numeric prefix after leading white space, or NaN.
@@ -311,6 +455,41 @@ impl Decimal {
         self.e + crate::jsmath::log10(self.m.abs())
     }
 
+    /// `decimal.toExponential(places)`.
+    pub fn to_exponential(self, places: usize) -> String {
+        if self.is_nan() {
+            return "NaN".into();
+        }
+        if self.e >= EXP_LIMIT {
+            return if self.m > 0.0 {
+                "Infinity"
+            } else {
+                "-Infinity"
+            }
+            .into();
+        }
+        if self.e <= -EXP_LIMIT || self.m == 0.0 {
+            let zeros = if places > 0 {
+                format!(".{}", "0".repeat(places))
+            } else {
+                String::new()
+            };
+            return format!("0{zeros}e+0");
+        }
+        if self.e > NUMBER_EXP_MIN && self.e < NUMBER_EXP_MAX {
+            return js_to_exponential(self.to_number(), places);
+        }
+        let r = places as f64 + 1.0;
+        let i = crate::jsmath::max(1.0, crate::jsmath::log10(self.m.abs()).ceil());
+        let v = js_round(self.m * js_pow(10.0, r - i)) * js_pow(10.0, i - r);
+        let sign = if self.e >= 0.0 { "+" } else { "" };
+        format!(
+            "{}e{sign}{}",
+            js_to_fixed(v, crate::jsmath::max(r - i, 0.0) as usize),
+            js_number_to_string(self.e)
+        )
+    }
+
     /// `Decimal.pow10(x)`.
     pub fn pow10(x: f64) -> Self {
         if is_integer(x) {
@@ -383,7 +562,7 @@ impl From<f64> for Decimal {
 }
 
 impl fmt::Display for Decimal {
-    /// `decimal.toString()`: plain below 1e21, otherwise "<mantissa>e±<exponent>".
+    /// `decimal.toString()`: plain below 1e21, otherwise `<mantissa>e±<exponent>`.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if self.is_nan() {
             return f.write_str("NaN");

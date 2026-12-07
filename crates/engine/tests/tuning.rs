@@ -87,6 +87,47 @@ fn math_gcd_and_lcm() {
     assert_eq!(lcm_safe(4.0, 6.0), 12.0);
 }
 
+/// Not in the TypeScript suite: the integer fast path of `gcd` gives what the float Euclid
+/// (`while (b) [a, b] = [b, a % b]`) gives, bit for bit, including off the fast path.
+#[test]
+fn math_gcd_matches_the_float_euclid() {
+    fn float_gcd(mut a: f64, mut b: f64) -> f64 {
+        while b != 0.0 && !b.is_nan() {
+            (a, b) = (b, a % b);
+        }
+        a
+    }
+    let xs = [
+        0.0,
+        -0.0,
+        1.0,
+        2.0,
+        3.0,
+        6.0,
+        12.0,
+        18.0,
+        60.0,
+        2520.0,
+        4_294_967_296.0,
+        9_007_199_254_740_991.0,
+        9_007_199_254_740_992.0,
+        -4.0,
+        1.5,
+        0.25,
+        f64::NAN,
+        f64::INFINITY,
+    ];
+    for &a in &xs {
+        for &b in &xs {
+            let (got, want) = (gcd(a, b), float_gcd(a, b));
+            assert!(
+                got.to_bits() == want.to_bits() || (got.is_nan() && want.is_nan()),
+                "gcd({a}, {b}): {got} vs {want}"
+            );
+        }
+    }
+}
+
 #[test]
 fn math_lcm_above_2_pow_53_is_infinity() {
     assert_eq!(

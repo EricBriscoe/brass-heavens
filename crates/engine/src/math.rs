@@ -10,6 +10,16 @@ fn truthy(x: f64) -> bool {
 }
 
 pub fn gcd(mut a: f64, mut b: f64) -> f64 {
+    // Whole numbers take an integer Euclid: the same remainders as the float `%` (which is exact
+    // on integers), without a libm `fmod` per step.
+    if a >= 0.0 && b > 0.0 && a <= MAX_SAFE && b <= MAX_SAFE && a.fract() == 0.0 && b.fract() == 0.0
+    {
+        let (mut x, mut y) = (a as u64, b as u64);
+        while y != 0 {
+            (x, y) = (y, x % y);
+        }
+        return x as f64;
+    }
     while truthy(b) {
         (a, b) = (b, a % b);
     }

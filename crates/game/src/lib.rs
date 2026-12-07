@@ -8,3 +8,4 @@ pub mod saveguard;
 pub mod store;
 pub mod tablock;
 pub mod telemetry;
+pub mod ui;

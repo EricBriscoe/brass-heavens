@@ -557,11 +557,24 @@ pub fn deserialize(text: &str) -> Result<GameState, SaveError> {
     read_state(&m, lumen, lumen_night, lumen_total)
 }
 
+/// lz-string's `compressToBase64`. The lz-str crate (0.2.1) pads one `=` too many, so the padding
+/// is redone the way the JavaScript library does it.
+fn compress_to_base64(text: &str) -> String {
+    let mut out = lz_str::compress_to_base64(text)
+        .trim_end_matches('=')
+        .to_string();
+    let pad = match out.len() % 4 {
+        1 => "===",
+        2 => "==",
+        3 => "=",
+        _ => "",
+    };
+    out.push_str(pad);
+    out
+}
+
 pub fn export_string(s: &GameState) -> String {
-    format!(
-        "{PREFIX}{}",
-        lz_str::compress_to_base64(serialize(s).as_str())
-    )
+    format!("{PREFIX}{}", compress_to_base64(&serialize(s)))
 }
 
 /// `String.prototype.trim`: JavaScript white space and line terminators.

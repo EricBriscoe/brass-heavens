@@ -102,6 +102,30 @@ test('playtest: what happens while the player is away is recorded too', async ({
     .toBe(true);
 });
 
+for (const [name, viewport] of [['desktop', { width: 1400, height: 900 }], ['phone', { width: 390, height: 844 }]] as const) {
+  test(`notifications cover neither the crank, the tabs nor the first prompts (${name})`, async ({ browser }) => {
+    const page = await browser.newPage({ viewport });
+    await page.goto('/');
+    const crank = page.getByRole('button', { name: 'Turn the crank' });
+    for (let i = 0; i < 17; i++) await crank.click({ delay: 0 });
+    await page.locator('li', { hasText: 'Mainspring' }).getByRole('button', { name: 'Buy' }).click();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const toast = page.getByRole('region', { name: 'Notifications' }).locator('.toast').first();
+    await expect(toast).toBeVisible();
+    const t = (await toast.boundingBox())!;
+    const covered = async (el: import('@playwright/test').Locator) => {
+      const b = await el.boundingBox();
+      return !!b && t.x < b.x + b.width && b.x < t.x + t.width && t.y < b.y + b.height && b.y < t.y + t.height;
+    };
+    expect(await covered(page.getByRole('button', { name: 'Crank', exact: true })), 'covers the crank').toBe(false);
+    expect(await covered(page.getByRole('tab', { name: 'Works' })), 'covers the tabs').toBe(false);
+    expect(await covered(page.getByRole('button', { name: 'That’s fine' })), 'covers the playtest notice').toBe(false);
+    expect(await covered(page.getByRole('button', { name: 'Turn sound on' })), 'covers the sound prompt').toBe(false);
+    expect(t.y + t.height).toBeLessThanOrEqual(viewport.height);
+    await page.close();
+  });
+}
+
 test('phone width shows the orrery and the panels', async ({ browser }) => {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await page.goto('/');

@@ -149,7 +149,9 @@ dialog.crash p { margin: 0 0 1rem; max-width: 34ch; }
 dialog .actions { display: flex; gap: 0.6rem; justify-content: flex-end; margin-top: 1rem; flex-wrap: wrap; }
 
 /* Toasts */
-.toasts { position: fixed; left: 50%; transform: translateX(-50%); width: max-content; bottom: 8.5rem; display: flex; flex-direction: column; gap: 0.4rem; z-index: 20; max-width: min(24rem, 90vw); pointer-events: none; }
+/* At the bottom edge: on wide screens over the ephemeris strip, clear of the crank and the side tabs;
+   on phones the usual snackbar place. The first prompts sit at the top of the orrery. */
+.toasts { position: fixed; left: 50%; transform: translateX(-50%); width: max-content; bottom: calc(0.75rem + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 0.4rem; z-index: 20; max-width: min(24rem, 90vw); pointer-events: none; }
 .toast {
   pointer-events: auto;
   background: var(--night-2);

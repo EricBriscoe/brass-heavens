@@ -11,6 +11,7 @@ test('worker: a played session reaches the admin API, and can be deleted', async
   for (let i = 0; i < 6; i++) await page.getByRole('button', { name: 'Turn the crank' }).click();
   await page.getByRole('button', { name: 'That’s fine' }).click();
   await sent;
+  await page.route('**/api/ingest', (r) => r.abort()); // nothing more from this tab, so the delete below is final
   const player = await page.evaluate(() => localStorage.getItem('brass-heavens/player'));
   const res = await request.get(`/api/admin/player/${player}`, { headers: auth });
   expect(res.status()).toBe(200);
@@ -55,6 +56,7 @@ test('admin: a played session is listed, its replay draws and scrubs, and a snap
   const sent = page.waitForResponse((r) => r.url().endsWith('/api/ingest') && r.status() === 200);
   await page.getByRole('button', { name: 'That’s fine' }).click();
   await sent;
+  await page.route('**/api/ingest', (r) => r.abort());
   const player = await page.evaluate(() => localStorage.getItem('brass-heavens/player'));
   await page.close({ runBeforeUnload: true }); // the game saves on the way out and stops
 

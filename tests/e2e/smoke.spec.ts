@@ -216,3 +216,15 @@ test('workbench: a bought sphere and a changed gear show without reloading', asy
   await page.locator('li', { hasText: 'Tin sphere' }).getByRole('button', { name: 'Buy' }).click();
   await expect(page.getByLabel('Tin period')).toBeVisible();
 });
+
+test('sandbox: opening a sandbox leaves the player’s own unsent play in place', async ({ context }) => {
+  const game = await context.newPage();
+  await game.goto('/');
+  for (let i = 0; i < 3; i++) await game.getByRole('button', { name: 'Turn the crank' }).click();
+  await game.close({ runBeforeUnload: true }); // notice unanswered: play is held on the device
+  const sandbox = await context.newPage();
+  await sandbox.goto('/?sandbox');
+  await expect(sandbox.getByRole('region', { name: 'Sandbox' })).toBeVisible();
+  const held = await sandbox.evaluate(() => JSON.parse(localStorage.getItem('brass-heavens/telemetry-queue') ?? '[]').length);
+  expect(held).toBeGreaterThan(0);
+});

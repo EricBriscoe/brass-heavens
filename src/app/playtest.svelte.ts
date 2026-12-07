@@ -2,7 +2,7 @@
  * Playtest recording: sends this player's commands, events, metrics and save snapshots to the
  * game's own server so the maker can review and replay them. Players see a notice and can opt out.
  */
-import { G } from './game.svelte';
+import { G, SANDBOX } from './game.svelte';
 import { createRecorder, type Rec } from './telemetry';
 import { exportString } from '../engine/save';
 import { tempo } from '../engine/derived';
@@ -73,7 +73,9 @@ class Playtest {
         return r.ok || r.status === 400 || r.status === 413;
       },
       now: () => Date.now(),
-      store: {
+      // A sandbox (a copy of someone's save, opened from the admin page) never touches this
+      // browser's own unsent play: it neither takes the stored queue nor writes one.
+      store: SANDBOX ? { load: () => [], save: () => {} } : {
         load: () => {
           try { return JSON.parse(ls.get(QUEUE_KEY) ?? '[]') as Rec[]; } catch { return []; }
         },
@@ -81,7 +83,7 @@ class Playtest {
       },
       meta: () => ({ player: this.player, session: this.session, build: __BUILD__, name: this.name.trim() || undefined, device: device() }),
     });
-    this.rec.enabled = this.enabled;
+    this.rec.enabled = this.enabled && !SANDBOX;
   }
 
   /** Begin recording (after the game has loaded and caught up). Not called in sandbox mode. */

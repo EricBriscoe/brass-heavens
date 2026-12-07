@@ -3,4 +3,6 @@
 
 pub mod crank_governor;
 pub mod format;
+pub mod saveguard;
+pub mod tablock;
 pub mod telemetry;

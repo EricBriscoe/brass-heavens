@@ -61,3 +61,11 @@ code { color: var(--light); }
 .chart .tip { position: absolute; top: 2.2rem; background: var(--night-3); border: 1px solid var(--rule); padding: 0.35rem 0.5rem; font-size: 0.85rem; pointer-events: none; min-width: 9rem; }
 .chart .key { display: inline-block; width: 10px; height: 2px; background: var(--brass); vertical-align: middle; margin-right: 0.4rem; }
 .chart .scroll { max-height: 16rem; overflow: auto; }
+
+/* Player page (was scoped to Player.svelte) */
+.player .charts { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+@media (max-width: 900px) { .player .charts { grid-template-columns: 1fr; } }
+.player .scroll { max-height: 18rem; overflow: auto; }
+.player .scroll.tall { max-height: 34rem; }
+.player tr.flag td { color: var(--warn); }
+.player .right { text-align: right; align-items: flex-end; }

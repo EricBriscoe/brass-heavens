@@ -43,8 +43,8 @@ mod web {
     use wasm_bindgen::prelude::*;
 
     const TIMEOUT_MS: i32 = 30_000;
-    /// Trunk's loader shim for the worker binary (`data-type="worker" data-loader-shim`).
-    const WORKER_URL: &str = "/harmonist-worker_loader.js";
+    /// Loads the worker binary (`crates/game/harmonist-worker-loader.js`).
+    const WORKER_URL: &str = "/harmonist-worker-loader.js";
 
     struct Pending {
         resolve: js_sys::Function,
@@ -95,6 +95,16 @@ mod web {
                 let Some(text) = e.data().as_string() else {
                     return fail_all("The Harmonist sent an unreadable answer.");
                 };
+                if text == READY {
+                    // Send what was held while the worker's module loaded.
+                    let queued = OUTBOX.with(|o| o.borrow_mut().take()).unwrap_or_default();
+                    if let Some(w) = WORKER.with(|w| w.borrow().clone()) {
+                        for q in queued {
+                            send(&w, q);
+                        }
+                    }
+                    return;
+                }
                 let Ok(res) = serde_json::from_str::<Response>(&text) else {
                     return fail_all("The Harmonist sent an unreadable answer.");
                 };

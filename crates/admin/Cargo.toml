@@ -9,7 +9,7 @@ license.workspace = true
 [dependencies]
 brass-engine = { path = "../engine" }
 serde.workspace = true
-serde_json = { workspace = true, features = ["preserve_order"] }
+serde_json.workspace = true
 brass-game = { path = "../game" }
 leptos = { version = "0.8", features = ["csr"] }
 console_error_panic_hook = "0.1"

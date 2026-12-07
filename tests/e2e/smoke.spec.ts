@@ -64,6 +64,15 @@ test('a tab opened while another is playing leaves that one playing, with its pr
   await expect(a.getByLabel('Lumen', { exact: true })).toHaveText('10');
 });
 
+test('journal pages that arrive together share one toast that counts them', async ({ page }) => {
+  await page.goto('/');
+  const crank = page.getByRole('button', { name: 'Turn the crank' });
+  for (let i = 0; i < 17; i++) await crank.click({ delay: 0 });
+  await page.locator('li', { hasText: 'Mainspring' }).getByRole('button', { name: 'Buy' }).click();
+  const toasts = page.getByRole('region', { name: 'Notifications' });
+  await expect(toasts).toContainText('2 new journal pages. Open the Journal to read them.');
+});
+
 test('phone width shows the orrery and the panels', async ({ browser }) => {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await page.goto('/');

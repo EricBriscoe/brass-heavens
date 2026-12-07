@@ -71,7 +71,8 @@ pub fn ToastList(
             }>
             <For each=move || toasts.with(|t| t.list.clone()) key=|t| t.id let:t>
                 <div class=format!("toast {}", t.kind.class())>
-                    <span>{t.text.clone()}</span>
+                    // A journal burst rewrites its toast's text in place: read it live.
+                    <span>{move || toasts.with(|ts| ts.list.iter().find(|x| x.id == t.id).map(|x| x.text.clone())).unwrap_or_else(|| t.text.clone())}</span>
                     <button aria-label="Dismiss notification" on:click=move |_| dismiss(t.id)>"×"</button>
                 </div>
             </For>

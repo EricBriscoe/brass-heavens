@@ -78,3 +78,23 @@ test('admin: a played session is listed, its replay draws and scrubs, and a snap
   expect(await admin.evaluate(() => localStorage.getItem('brass-heavens/save'))).toBe(save);
   await request.post('/api/forget', { data: { player } });
 });
+
+test('worker: a deleted player stays deleted, even if an old upload arrives later', async ({ request }) => {
+  const player = `late-${Date.now().toString(36)}`;
+  const batch = (i: string) => ({ v: 1, player, session: `${player}-s`, build: 'test', recs: [{ i, k: 'act', at: Date.now(), gt: 0, d: { c: 'crank' } }] });
+  expect((await request.post('/api/ingest', { data: batch(`${player}.1`) })).status()).toBe(200);
+  expect((await request.post('/api/forget', { data: { player } })).status()).toBe(200);
+  expect((await request.post('/api/ingest', { data: batch(`${player}.2`) })).status()).toBe(410);
+  expect((await request.get(`/api/admin/player/${player}`, { headers: auth })).status()).toBe(404);
+});
+
+test('worker: the overview sends only the fields the dashboard shows', async ({ request }) => {
+  const player = `lean-${Date.now().toString(36)}`;
+  const metric = { play: 61, night: 1, age: 1, codex: 2, padding: 'x'.repeat(10_000) };
+  const recs = [{ i: `${player}.1`, k: 'metric', at: Date.now(), gt: 0, d: metric }];
+  expect((await request.post('/api/ingest', { data: { v: 1, player, session: `${player}-s`, build: 'test', recs } })).status()).toBe(200);
+  const overview = await (await request.get('/api/admin/overview', { headers: auth })).json();
+  const row = overview.players.find((p: { id: string }) => p.id === player);
+  expect(JSON.parse(row.last_metric)).toEqual({ play: 61, night: 1, age: 1, codex: 2 });
+  await request.delete(`/api/admin/player/${player}`, { headers: auth });
+});

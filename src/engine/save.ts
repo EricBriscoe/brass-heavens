@@ -1,6 +1,7 @@
 import Decimal from 'break_infinity.js';
 import LZString from 'lz-string';
 import { type GameState, newGame, SAVE_VERSION } from './state';
+import { ECON } from './content/economy';
 
 const PREFIX = 'BH1:';
 
@@ -43,6 +44,10 @@ export function deserialize(str: string): GameState {
     if (!(k in raw)) throw new Error(`Save is damaged: missing ${k}`);
   if (!Array.isArray(raw.halls) || raw.halls.length !== 4 || raw.halls.some((h: any) => !Array.isArray(h?.spheres) || h.spheres.length !== 10))
     throw new Error('Save is damaged: halls');
+  // Gear trains are filled out to the depth below, so a crafted depth must not run away.
+  const depth = raw.works?.depth;
+  if (depth !== undefined && !(Number.isInteger(depth) && depth >= 1 && depth < ECON.depthCosts.length))
+    throw new Error('Save is damaged: works');
   const s = newGame(raw.seed);
   merge(s, raw);
   s.version = SAVE_VERSION;

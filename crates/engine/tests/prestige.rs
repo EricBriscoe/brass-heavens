@@ -1,0 +1,294 @@
+//! Port of tests/prestige.test.ts.
+
+mod common;
+
+use brass_engine::advance::{advance_beats, new_report};
+use brass_engine::content::firmament::NODES;
+use brass_engine::decimal::Decimal;
+use brass_engine::milestones::after_segment;
+use brass_engine::prestige::{
+    buy_axiom, buy_hall, buy_node, can_dawn, can_precess, dawn, dawn_gain, great_chord_coverage,
+    node_cost, polestar_gain, precess, start_vigil,
+};
+use brass_engine::state::{GameEvent, Record, ResState, new_game};
+use common::{Tuned, tuned, tuned_in};
+
+#[test]
+fn dawn_starlight_formula_floor_3_x_bc_over_1e7_pow_0_1() {
+    let mut s = new_game(1.0);
+    s.brightest = 9.0;
+    assert_eq!(dawn_gain(&s), 4.0);
+    s.brightest = 27.0;
+    assert_eq!(dawn_gain(&s), 300.0);
+    s.brightest = 37.0;
+    assert_eq!(dawn_gain(&s), 3000.0);
+    s.vigils_done.set("long");
+    s.brightest = 26.0;
+    assert_eq!(dawn_gain(&s), 300.0);
+    s.brightest = f64::NEG_INFINITY;
+    assert_eq!(dawn_gain(&s), 0.0);
+}
+
+#[test]
+fn dawn_is_closed_until_the_first_six_sphere_grand_conjunction_reaches_1e9() {
+    let mut s = new_game(1.0);
+    s.brightest = 12.0;
+    assert!(!can_dawn(&s));
+    s.flags.set("dawnOpen");
+    assert!(can_dawn(&s));
+}
+
+#[test]
+fn dawn_resets_the_night_and_keeps_codex_starlight_and_the_journal() {
+    let mut s = tuned(&[2.0, 3.0, 6.0, 4.0]);
+    s.flags.set("dawnOpen");
+    s.brightest = 9.5;
+    s.lumen = Decimal::parse("1e12");
+    s.halls[0].spheres[0].mass_level = 50.0;
+    s.works.escapement = 10.0;
+    s.codex.insert(
+        "3:2",
+        ResState {
+            insight: 5000.0,
+            discovered: true,
+        },
+    );
+    s.journal.insert("i", 1.0);
+    let gain = dawn_gain(&s);
+    dawn(&mut s, None);
+    assert!(s.lumen.is_zero());
+    assert_eq!(s.halls[0].spheres.iter().filter(|x| x.owned).count(), 1);
+    let copper = &s.halls[0].spheres[0];
+    assert_eq!((copper.mass_level, copper.mounted), (0.0, true));
+    assert_eq!(copper.gears, vec![1.0]);
+    assert_eq!(
+        (
+            s.works.escapement,
+            s.works.depth,
+            s.works.prime3,
+            s.works.mainspring
+        ),
+        (0.0, 1.0, false, true)
+    );
+    assert_eq!(s.codex.get("3:2").unwrap().insight, 5000.0);
+    assert_eq!(s.journal.get("i"), Some(&1.0));
+    assert_eq!(s.starlight, gain);
+    assert_eq!(s.starlight_total, gain);
+    assert_eq!(s.night, 2.0);
+    assert_eq!(s.dawns, 1.0);
+    assert_eq!(s.brightest, f64::NEG_INFINITY);
+    assert_eq!(s.stars.len() as f64, gain);
+}
+
+#[test]
+fn dawn_head_start_mounts_spheres_at_the_start_of_the_next_night() {
+    let mut s = new_game(1.0);
+    s.flags.set("dawnOpen");
+    for id in ["f.heavy1", "f.head1", "f.head2"] {
+        s.nodes.set(id);
+    }
+    dawn(&mut s, None);
+    assert_eq!(
+        s.halls[0]
+            .spheres
+            .iter()
+            .filter(|x| x.owned && x.mounted)
+            .count(),
+        5
+    );
+    assert_eq!(s.works.depth, 3.0);
+}
+
+#[test]
+fn firmament_buy_node_needs_starlight_and_the_prerequisite() {
+    let mut s = new_game(1.0);
+    s.starlight = 1.0;
+    assert!(!buy_node(&mut s, "g.fifth"));
+    assert!(buy_node(&mut s, "g.third"));
+    assert_eq!(s.starlight, 0.0);
+    assert!(!buy_node(&mut s, "g.fifth"));
+    s.starlight = 2.0;
+    assert!(buy_node(&mut s, "g.fifth"));
+}
+
+#[test]
+fn firmament_stellar_cartography_makes_stars_25_percent_cheaper_rounded_up() {
+    let mut s = new_game(1.0);
+    assert_eq!(node_cost(&s, "l.octonary"), 25.0);
+    s.axioms.set("cartography");
+    assert_eq!(node_cost(&s, "l.octonary"), 19.0);
+}
+
+#[test]
+fn firmament_the_pole_needs_25_other_stars_lit() {
+    let mut s = new_game(1.0);
+    s.starlight = 1e6;
+    for id in ["a.harm1", "a.harm2", "a.harm3"] {
+        s.nodes.set(id);
+    }
+    assert!(!buy_node(&mut s, "a.pole"));
+    for n in &NODES[..25] {
+        s.nodes.set(n.id);
+    }
+    assert!(buy_node(&mut s, "a.pole"));
+}
+
+#[test]
+fn vigils_starting_a_vigil_takes_the_dawn_and_applies_the_rule() {
+    let mut s = new_game(1.0);
+    s.flags.set("dawnOpen");
+    s.nodes.set("a.vigil");
+    s.brightest = 9.0;
+    assert!(start_vigil(&mut s, "three"));
+    assert_eq!(s.vigil.as_deref(), Some("three"));
+    assert_eq!(s.night, 2.0);
+    assert_eq!(s.starlight, 4.0);
+}
+
+#[test]
+fn vigils_grants_the_reward_once_when_the_goal_is_reached() {
+    let mut s = new_game(1.0);
+    s.vigil = Some("three".into());
+    s.vigil_best = 8.2; // brightest chord sounded while the rule was kept
+    after_segment(&mut s);
+    after_segment(&mut s);
+    assert!(s.vigils_done.truthy("three"));
+    assert_eq!(
+        s.events
+            .iter()
+            .filter(|e| matches!(e, GameEvent::Vigil { .. }))
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn precession_polestars_come_from_the_brightest_chord_of_the_age() {
+    let mut s = new_game(1.0);
+    s.brightest_age = 40.0;
+    assert_eq!(polestar_gain(&s), 8.0);
+    s.brightest_age = 20.0;
+    assert_eq!(polestar_gain(&s), 0.0);
+}
+
+#[test]
+fn precession_needs_the_pole() {
+    let mut s = new_game(1.0);
+    s.brightest_age = 40.0;
+    assert!(!can_precess(&s));
+    s.nodes.set("a.pole");
+    assert!(can_precess(&s));
+}
+
+#[test]
+fn precession_keeps_automaton_stars_codex_and_vigil_rewards_resets_starlight_and_other_stars() {
+    let mut s = new_game(1.0);
+    s.nodes = ["a.pole", "a.apprentice", "g.third", "l.senarius"]
+        .into_iter()
+        .map(|k| (k.to_string(), true))
+        .collect();
+    s.brightest_age = 40.0;
+    s.starlight = 300.0;
+    s.starlight_age = 900.0;
+    s.codex.insert(
+        "2:1",
+        ResState {
+            insight: 10.0,
+            discovered: true,
+        },
+    );
+    s.vigils_done.set("fog");
+    s.flags.set("dawnOpen");
+    precess(&mut s);
+    let want: Record<bool> = ["a.pole", "a.apprentice"]
+        .into_iter()
+        .map(|k| (k.to_string(), true))
+        .collect();
+    // Same keys (TypeScript's toEqual ignores key order).
+    assert_eq!(s.nodes.len(), want.len());
+    assert!(want.keys().all(|k| s.nodes.truthy(k)));
+    assert_eq!(s.starlight, 0.0);
+    assert_eq!(s.polestars, 8.0);
+    assert_eq!(s.age, 2.0);
+    assert_eq!(s.codex.get("2:1").unwrap().insight, 10.0);
+    assert!(s.vigils_done.truthy("fog"));
+    assert_eq!(s.brightest_age, f64::NEG_INFINITY);
+    assert_eq!(s.best_age_starlight, 900.0);
+}
+
+#[test]
+fn precession_memory_of_light_starts_the_age_with_10_percent_of_the_best_age() {
+    let mut s = new_game(1.0);
+    s.nodes.set("a.pole");
+    s.axioms.set("memory");
+    s.brightest_age = 40.0;
+    s.starlight_age = 1500.0;
+    precess(&mut s);
+    assert_eq!(s.starlight, 150.0);
+}
+
+#[test]
+fn precession_halls_and_axioms_cost_polestars() {
+    let mut s = new_game(1.0);
+    s.polestars = 3.0;
+    assert!(!buy_hall(&mut s, 2));
+    assert!(buy_hall(&mut s, 1));
+    assert!(s.halls[1].owned);
+    assert_eq!(s.polestars, 0.0);
+    s.polestars = 4.0;
+    assert!(buy_axiom(&mut s, "p11"));
+    assert!(s.axioms.truthy("p11"));
+}
+
+#[test]
+fn the_great_chord_the_harmonic_series_across_four_halls_ends_the_game() {
+    let mut s = new_game(1.0);
+    s.axioms = ["p11", "p13", "lim12", "lim16"]
+        .into_iter()
+        .map(|k| (k.to_string(), true))
+        .collect();
+    for h in &mut s.halls {
+        h.owned = true;
+    }
+    let evens = [2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0, 16.0];
+    let odds = [1.0, 3.0, 5.0, 7.0, 9.0, 11.0, 13.0, 15.0];
+    tuned_in(
+        &mut s,
+        &evens,
+        Tuned {
+            hall: 0,
+            ..Tuned::default()
+        },
+    );
+    tuned_in(
+        &mut s,
+        &odds,
+        Tuned {
+            hall: 1,
+            ..Tuned::default()
+        },
+    );
+    tuned_in(
+        &mut s,
+        &[1.0, 2.0],
+        Tuned {
+            hall: 2,
+            ..Tuned::default()
+        },
+    );
+    tuned_in(
+        &mut s,
+        &[1.0, 3.0],
+        Tuned {
+            hall: 3,
+            ..Tuned::default()
+        },
+    );
+    s.beat = 0.0;
+    assert_eq!(great_chord_coverage(&s, true).covered.len(), 79);
+    advance_beats(&mut s, 720719.0, false, &mut new_report());
+    assert!(!s.ended);
+    advance_beats(&mut s, 1.0, false, &mut new_report());
+    assert!(s.ended);
+    assert!(s.events.iter().any(|e| matches!(e, GameEvent::Ended)));
+}

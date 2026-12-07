@@ -16,9 +16,7 @@ const NAME_KEY = 'brass-heavens/player-name';
 const REC_KEY = 'brass-heavens/recording';
 const QUEUE_KEY = 'brass-heavens/telemetry-queue';
 const NOTICE_KEY = 'brass-heavens/notice-seen';
-const NOTICE_SHOWN_KEY = 'brass-heavens/notice-shown';
 /** If the notice is left unanswered this long, play is sent (it says so); answering "don't send" later deletes it. */
-const NOTICE_GRACE_MS = 120_000;
 const CRANK_RUN_MS = 1000;
 const SNAP_EVERY_PLAY_SEC = 300;
 const METRIC_EVERY_MS = 30_000;
@@ -45,16 +43,14 @@ class Playtest {
   enabled = $state(ls.get(REC_KEY) !== 'off');
   name = $state(ls.get(NAME_KEY) ?? '');
   noticeSeen = $state(!!ls.get(NOTICE_KEY));
-  readonly player: string;
-  readonly session = rid();
+  player: string;
+  session = rid();
   private rec;
   private lastSnapPlay = -Infinity;
   private lastEngageSnap = -Infinity;
   private frames = 0;
   private lastS = G.s;
   private started = false;
-  private sentAny = false;
-  private noticeShown = Number(ls.get(NOTICE_SHOWN_KEY)) || 0;
   /** Crank turns pooled into one record per second of cranking. */
   private run: { turns: number; moved: number; gt: number; at: number } | null = null;
 
@@ -68,9 +64,8 @@ class Playtest {
     this.rec = createRecorder({
       send: async (body) => {
         const r = await fetch('/api/ingest', { method: 'POST', body, headers: { 'content-type': 'application/json' }, keepalive: body.length < 60_000 });
-        if (r.ok) this.sentAny = true;
-        // A batch the server will never accept is dropped rather than retried forever.
-        return r.ok || r.status === 400 || r.status === 413;
+        // A batch the server will never accept (bad, too large, or for a deleted player) is dropped.
+        return r.ok || r.status === 400 || r.status === 410 || r.status === 413;
       },
       now: () => Date.now(),
       // A sandbox (a copy of someone's save, opened from the admin page) never touches this
@@ -84,16 +79,14 @@ class Playtest {
       meta: () => ({ player: this.player, session: this.session, build: __BUILD__, name: this.name.trim() || undefined, device: device() }),
     });
     this.rec.enabled = this.enabled && !SANDBOX;
+    // Turning sending off in any tab stops every tab.
+    if (!SANDBOX) addEventListener('storage', (e: StorageEvent) => { if (e.key === REC_KEY && e.newValue === 'off') this.setEnabled(false); });
   }
 
   /** Begin recording (after the game has loaded and caught up). Not called in sandbox mode. */
   start(): void {
     if (this.started) return;
     this.started = true;
-    if (!this.noticeSeen && !this.noticeShown) {
-      this.noticeShown = Date.now();
-      ls.set(NOTICE_SHOWN_KEY, String(this.noticeShown));
-    }
     G.onCommand = (cmd, src) => this.command(cmd, src);
     G.onCrank = (turns, moved) => this.crank(turns, moved);
     G.onError = (e, where) => this.error(e, where);
@@ -129,9 +122,10 @@ class Playtest {
     });
   }
 
-  /** Send only once the player has answered the notice (or left it unanswered past the grace). */
+  /** Send only after the player said yes, and only while sending is on in every tab. */
   private canSend(): boolean {
-    return this.enabled && (this.noticeSeen || (this.noticeShown > 0 && Date.now() - this.noticeShown > NOTICE_GRACE_MS));
+    if (this.enabled && ls.get(REC_KEY) === 'off') this.setEnabled(false); // another tab turned it off
+    return this.enabled && this.noticeSeen;
   }
 
   private flush(): void {
@@ -251,9 +245,8 @@ class Playtest {
     this.noticeSeen = true;
     ls.set(NOTICE_KEY, '1');
     if (!record) {
-      // Anything sent during the grace period is deleted too.
-      if (this.sentAny) void this.forget();
-      else this.setEnabled(false);
+      // Also deletes anything an earlier visit may have sent.
+      void this.forget();
       return;
     }
     this.setEnabled(true);
@@ -283,8 +276,14 @@ class Playtest {
   /** Ask the server to delete everything recorded for this player, and stop recording. */
   async forget(): Promise<boolean> {
     this.setEnabled(false);
+    await this.rec.settled(); // an upload already on its way must not land after the delete
+    // The server refuses the old id from now on; if sending is turned back on, it starts afresh.
+    const old = this.player;
+    this.player = rid();
+    this.session = rid();
+    ls.set(PLAYER_KEY, this.player);
     try {
-      const r = await fetch('/api/forget', { method: 'POST', body: JSON.stringify({ player: this.player }), headers: { 'content-type': 'application/json' } });
+      const r = await fetch('/api/forget', { method: 'POST', body: JSON.stringify({ player: old }), headers: { 'content-type': 'application/json' } });
       return r.ok;
     } catch {
       return false;

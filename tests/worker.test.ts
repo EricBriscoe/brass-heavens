@@ -44,3 +44,10 @@ describe('admin auth', () => {
     expect(checkAdmin(req('Bearer '), '')).toBe(false);
   });
 });
+
+describe('ingest limits (security review)', () => {
+  it('rejects batches over 500 records', () => {
+    const recs = Array.from({ length: 501 }, (_, n) => ({ i: `s.${n}`, k: 'act', at: 1, gt: 0, d: {} }));
+    expect(parseBatch(JSON.stringify({ v: 1, player: 'player-1', session: 's', build: 'b', recs })).ok).toBe(false);
+  });
+});

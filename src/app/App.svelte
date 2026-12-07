@@ -173,7 +173,7 @@
 <div class="prompts">
 {#if !SANDBOX && !playtest.noticeSeen}
   <div class="notice" role="region" aria-label="Playtest notice">
-    <p>This is a playtest. The game sends how you play (what you buy, how you tune, and copies of your save) to its maker, to help tune it. Nothing else about you is collected.</p>
+    <p>This is a playtest. If you agree, the game sends how you play to its maker to help tune it: what you buy and tune, copies of your save, when you play, your browser type and screen size, the site that linked you here, and error reports. Nothing is sent until you choose, and you can stop or delete it in Settings.</p>
     <div class="row">
       <button class="primary" onclick={() => playtest.acknowledge(true)}>That’s fine</button>
       <button onclick={() => playtest.acknowledge(false)}>Don’t send my play</button>

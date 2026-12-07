@@ -46,3 +46,18 @@ code { color: var(--light); }
 .scroll { overflow-x: auto; }
 .bar { display: inline-block; height: 10px; background: var(--brass); border-radius: 0 4px 4px 0; vertical-align: middle; }
 .funnel th[scope='row'] { font-weight: 400; text-align: left; }
+
+/* Line chart (was scoped to LineChart.svelte) */
+.chart { position: relative; margin: 0 0 1rem; }
+.chart figcaption { margin-bottom: 0.25rem; }
+.chart svg { display: block; outline-offset: 2px; touch-action: none; }
+.chart .grid { stroke: rgba(221, 212, 191, 0.12); stroke-width: 1; }
+.chart .tick, .chart .end, .chart .mlabel { fill: var(--dim); font: 12px var(--ui); }
+.chart .end { fill: var(--text); }
+.chart .mark { stroke: rgba(221, 212, 191, 0.25); stroke-width: 1; }
+.chart .line { fill: none; stroke: var(--brass); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart .dot { fill: var(--brass); stroke: var(--night); stroke-width: 2; }
+.chart .cross { stroke: var(--dim); stroke-width: 1; }
+.chart .tip { position: absolute; top: 2.2rem; background: var(--night-3); border: 1px solid var(--rule); padding: 0.35rem 0.5rem; font-size: 0.85rem; pointer-events: none; min-width: 9rem; }
+.chart .key { display: inline-block; width: 10px; height: 2px; background: var(--brass); vertical-align: middle; margin-right: 0.4rem; }
+.chart .scroll { max-height: 16rem; overflow: auto; }

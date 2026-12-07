@@ -173,6 +173,24 @@ export function validateDraft(s: GameState): string[] {
   return [...new Set(out)];
 }
 
+/** True when the live tuning (or the draft) breaks the current Vigil's rule. */
+export function vigilBroken(s: GameState, useDraft = false): boolean {
+  const v = s.vigil;
+  if (!v) return false;
+  for (let hi = 0; hi < s.halls.length; hi++) {
+    const h = s.halls[hi];
+    if (!h.owned) continue;
+    const mounted = h.spheres.filter((x) => x.owned && (useDraft ? x.draftMounted : x.mounted));
+    const gears = mounted.map((x) => (useDraft ? x.draftGears : x.gears));
+    const ps = gears.map(period);
+    if (v === 'three' && mounted.length > mountsAllowed(s, hi)) return true;
+    if (v === 'silence' && gears.some((g) => g.includes(2))) return true;
+    if (v === 'long' && ps.some((p) => p < 30)) return true;
+    if (v === 'strangers') for (let i = 0; i < ps.length; i++) for (let j = 0; j < i; j++) if (gcd(ps[i], ps[j]) > 1) return true;
+  }
+  return false;
+}
+
 export function draftChanged(s: GameState): boolean {
   return s.halls.some((h) =>
     h.spheres.some((x) => x.owned && (x.mounted !== x.draftMounted || (x.draftMounted && period(x.gears) !== period(x.draftGears)))),

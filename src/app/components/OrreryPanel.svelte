@@ -10,6 +10,8 @@
   import { HALLS } from '../../engine/content/halls';
   import { SPHERES } from '../../engine/content/spheres';
   import { ECON } from '../../engine/content/economy';
+  import { cometsOn, cometWindowSec } from '../../engine/derived';
+  import { upcomingComets } from '../../engine/comets';
 
   let canvas: HTMLCanvasElement;
   let renderer: OrreryRenderer;
@@ -20,6 +22,7 @@
   const toGC = $derived(hl && hl.c.fullL !== Infinity && hl.c.n > 1 ? hl.c.fullL - (V.s.beat % hl.c.fullL) : null);
   const intro = $derived(!V.s.works.mainspring && V.s.dawns === 0);
   const ownedHalls = $derived(V.s.halls.map((h, i) => (h.owned ? i : -1)).filter((i) => i >= 0));
+  const comets = $derived(cometsOn(V.s) ? upcomingComets(V.s, 2) : []);
   const leadMax = $derived(Math.max(1, Math.ceil(t * ECON.crankLeadSec)));
 
   onMount(() => {
@@ -78,6 +81,9 @@
       <p class="intro">Turn the crank.</p>
     {:else if toGC !== null}
       <p><span class="dim">Grand Conjunction in</span> <span class="num light">{t > 0 ? fmtTime(toGC / t) : `${toGC} beats`}</span></p>
+    {/if}
+    {#if comets.length}
+      <p class="small"><span class="dim">Comets in</span> <span class="num light">{comets.map((c) => (c.start <= V.s.clock ? 'now' : fmtTime(c.start - V.s.clock))).join(' and ')}</span> <span class="dim">, each for {cometWindowSec(V.s)} s{V.s.cometHit ? '. This one is caught.' : ''}</span></p>
     {/if}
     {#if V.s.brightest > -Infinity && !intro}
       <p class="small"><span class="dim">Brightest chord tonight</span> <span class="num">{fmtLog(V.s.brightest)}</span></p>

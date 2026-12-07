@@ -55,7 +55,7 @@ export function autoBuy(s: GameState): void {
  * re-engage the live tuning at the moment that puts one in the middle of it.
  */
 export function cometCatch(s: GameState): boolean {
-  if (!has(s, 'a.comet') || !s.auto.cometCatch || !cometsOn(s) || s.cometAt < 0 || s.cometHit) return false;
+  if (!has(s, 'a.comet') || !s.auto.cometCatch || !cometsOn(s) || s.cometAt < 0 || s.cometHit || !autoEngageAllowed(s)) return false;
   const t = tempo(s);
   const L = live(s).engageL;
   if (!(t > 0) || L === Infinity || draftChanged(s) || validateDraft(s).length) return false;
@@ -69,6 +69,21 @@ export function cometCatch(s: GameState): boolean {
   const lead = start + w / 2 - cycle; // engage resets the beat, so the next GC is one cycle away
   if (lead <= 0 && lead > -w / 4) return engage(s);
   return false;
+}
+
+/** Automation may engage on its own (never during The Still Hand, whose Engages are the player's). */
+export function autoEngageAllowed(s: GameState): boolean {
+  return s.vigil !== 'still';
+}
+
+/** The Harmonist may retune on its own (never in Fog, which forbids it). */
+export function autoHarmonistAllowed(s: GameState): boolean {
+  return s.vigil !== 'fog';
+}
+
+/** Auto-Dawn may fire: it is bought and on, and no Vigil is still waiting to be kept. */
+export function autoDawnAllowed(s: GameState): boolean {
+  return has(s, 'a.dawn') && s.auto.dawn && !(s.vigil && !s.vigilsDone[s.vigil]);
 }
 
 export { HALLS };

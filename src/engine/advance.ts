@@ -8,7 +8,7 @@ import { levelFromInsight, RES_BY_KEY } from './resonance';
 import { invalidate } from './cache';
 import { cometMult, cometsOn, cometWindowSec, hasAxiom, insightMult, limit, offlineCapSec, tempo } from './derived';
 import { normalizeComets, cometInterval } from './comets';
-import { engage } from './actions';
+import { engage, vigilBroken } from './actions';
 import { afterSegment, pushEvent } from './milestones';
 
 export interface AdvanceReport {
@@ -118,6 +118,7 @@ export function advanceBeats(s: GameState, beats: number, comet = false, rep: Ad
     }
   }
   if (bright > s.brightest) s.brightest = bright;
+  if (s.vigil && bright > s.vigilBest && !vigilBroken(s)) s.vigilBest = bright;
   if (bright > s.brightestAge) s.brightestAge = bright;
   if (bright > s.brightestEver) s.brightestEver = bright;
   s.beat = b1;
@@ -223,5 +224,13 @@ export function advanceTime(s: GameState, seconds: number, opts: AdvanceOpts = {
 export function catchUp(s: GameState, gapSec: number, onSegment?: (s: GameState) => void): AdvanceReport {
   if (!s.settings.offline || !(gapSec > 0)) return newReport();
   const sec = Math.min(gapSec, offlineCapSec(s));
-  return advanceTime(s, sec, { offline: true, segmentSec: Math.max(1, sec / 2000), onSegment });
+  // Automation recompiles tunings when it buys, so run it on a coarser clock than the segments.
+  const every = sec / 199;
+  let last = -Infinity;
+  const hook = onSegment && ((st: GameState) => {
+    if (st.clock - last < every) return;
+    last = st.clock;
+    onSegment(st);
+  });
+  return advanceTime(s, sec, { offline: true, segmentSec: Math.max(1, sec / 2000), onSegment: hook });
 }

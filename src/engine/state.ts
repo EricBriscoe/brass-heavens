@@ -90,6 +90,8 @@ export interface GameState {
   night: number;
   /** log10 of the Brightest Chord this Night / this Age / ever. */
   brightest: number;
+  /** Brightest chord this Night sounded while the live tuning kept the Vigil's rule. */
+  vigilBest: number;
   brightestAge: number;
   brightestEver: number;
 
@@ -159,6 +161,7 @@ export function newGame(seed: number): GameState {
     engagesThisNight: 0,
     night: 1,
     brightest: -Infinity,
+    vigilBest: -Infinity,
     brightestAge: -Infinity,
     brightestEver: -Infinity,
     codex: {},

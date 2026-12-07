@@ -95,3 +95,49 @@ test('Esc cannot close the other-tab notice', async ({ context }) => {
   await b.keyboard.press('Escape');
   await expect(notice).toBeVisible();
 });
+
+async function windMainspring(page: import('@playwright/test').Page) {
+  const crank = page.getByRole('button', { name: 'Turn the crank' });
+  for (let i = 0; i < 16; i++) await crank.click();
+  await page.locator('li', { hasText: 'Mainspring' }).getByRole('button', { name: 'Buy' }).click();
+  await expect(page.getByText('beats a second')).toBeVisible();
+}
+
+test('review #5: time away is measured by the wall clock (sleep) and shows the Almanac', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('/');
+  await windMainspring(page);
+  await page.getByRole('button', { name: 'Not now' }).click();
+  // The laptop sleeps for ten hours: the wall clock jumps, the monotonic clock does not.
+  await page.clock.setSystemTime(Date.now() + 10 * 3600 * 1000); // past the 8-hour mainspring
+  await expect(page.getByRole('dialog', { name: 'The Almanac' })).toBeVisible({ timeout: 5000 });
+  await expect(page.getByRole('dialog', { name: 'The Almanac' })).toContainText('mainspring ran down');
+});
+
+test('review #7: the game asks the browser to keep its storage', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __persist: number };
+    w.__persist = 0;
+    if (navigator.storage) navigator.storage.persist = async () => { w.__persist++; return true; };
+  });
+  await page.goto('/');
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __persist: number }).__persist)).toBeGreaterThan(0);
+});
+
+test('review #4: a running tuning can be restarted to time a comet', async ({ page }) => {
+  await page.goto('/');
+  await windMainspring(page);
+  await expect(page.getByRole('button', { name: 'Restart the cycle' })).toBeEnabled();
+});
+
+test('review #1: a stale tab that wakes up does not overwrite the newer save', async ({ context }) => {
+  const a = await context.newPage();
+  await a.goto('/');
+  for (let i = 0; i < 3; i++) await a.getByRole('button', { name: 'Turn the crank' }).click();
+  // B saves newer progress without A hearing about it (A was frozen).
+  await a.evaluate(() => {
+    localStorage.setItem('brass-heavens/writer', 'someone-else.1');
+  });
+  await a.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(a.getByText('The orrery is running in another tab')).toBeVisible();
+});

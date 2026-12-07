@@ -14,7 +14,7 @@
     <div class="active">
       <h3>Keeping the Vigil of {active.name}</h3>
       <p class="small">{active.rule}</p>
-      <p class="small"><span class="dim">Goal: a chord of</span> <span class="num">{fmtLog(active.goal)}</span> <span class="dim">· tonight’s best</span> <span class="num">{fmtLog(V.s.brightest)}</span></p>
+      <p class="small"><span class="dim">Goal: a chord of</span> <span class="num">{fmtLog(active.goal)}</span> <span class="dim">· best tonight within the rule</span> <span class="num">{fmtLog(V.s.vigilBest)}</span></p>
       {#if V.s.vigilsDone[active.id]}<p class="small light">Kept. The reward is yours.</p>{/if}
     </div>
   {/if}

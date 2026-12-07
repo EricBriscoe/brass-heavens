@@ -2,7 +2,7 @@ import type { GameState } from './state';
 import { ratioKey, RES_BY_KEY } from './resonance';
 import { gcd, lcmSafe, mulberry32 } from './math';
 import { HALLS } from './content/halls';
-import { has, limit, logG, logMass, mountsAllowed, period, periodsList, primesUnlocked, strength, tempo } from './derived';
+import { has, limit, logG, logMass, mountsAllowed, period, periodsList, primesFor, primesUnlocked, strength, tempo } from './derived';
 import { engage, setDraftPeriod } from './actions';
 import { setNightTuner } from './prestige';
 
@@ -229,7 +229,8 @@ export function searchTuning(inp: SearchInput, budget: number, rng: () => number
 export function buildSearchInput(s: GameState, hall: number, goal: Goal, maxCycleSec: number): SearchInput {
   const sp = s.halls[hall].spheres;
   let idx = sp.map((x, i) => (x.owned ? i : -1)).filter((i) => i >= 0);
-  const cap = mountsAllowed(s, hall);
+  let cap = mountsAllowed(s, hall);
+  if (s.vigil === 'strangers') cap = Math.min(cap, primesFor(s, hall).length + 1);
   if (idx.length > cap) idx = idx.sort((a, b) => logMass(s, hall, b) - logMass(s, hall, a)).slice(0, cap).sort((a, b) => a - b);
   let cands = periodsList(s, hall);
   if (s.vigil === 'long') cands = cands.filter((p) => p >= 30);

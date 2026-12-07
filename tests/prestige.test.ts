@@ -107,7 +107,7 @@ describe('Vigils', () => {
   it('grants the reward once when the goal is reached', () => {
     const s = newGame(1);
     s.vigil = 'three';
-    s.brightest = 8.2;
+    s.vigilBest = 8.2; // brightest chord sounded while the rule was kept
     afterSegment(s);
     afterSegment(s);
     expect(s.vigilsDone.three).toBe(true);

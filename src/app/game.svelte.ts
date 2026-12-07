@@ -1,13 +1,15 @@
 import { newGame, type GameState, type GameEvent } from '../engine/state';
 import { serialize, deserialize, exportString, importString } from '../engine/save';
 import { advanceTime, catchUp, crank, newReport, type AdvanceReport } from '../engine/advance';
-import { autoBuy, cometCatch } from '../engine/automation';
+import { autoBuy, cometCatch, autoDawnAllowed, autoHarmonistAllowed, autoEngageAllowed } from '../engine/automation';
 import { buildSearchInput, tuningSignature } from '../engine/harmonist';
 import { canDawn, dawnGain } from '../engine/prestige';
 import { has } from '../engine/derived';
 import { ECON } from '../engine/content/economy';
 import { invalidate } from '../engine/cache';
 import { createTabLock, type TabLock } from './tablock';
+import { createSaveGuard } from './saveguard';
+import { safeLoop } from './safeloop';
 import { applyCommand, type Command } from '../engine/commands';
 import { searchInWorker } from './harmonistClient';
 import { setNotation } from './format';
@@ -15,6 +17,7 @@ import { announce } from './ui';
 import '../engine/journalHooks';
 
 const KEY = 'brass-heavens/save';
+const WRITER_KEY = 'brass-heavens/writer';
 const BACKUP_KEYS = ['brass-heavens/backup-1', 'brass-heavens/backup-2', 'brass-heavens/backup-3'];
 const AUTOSAVE_MS = 15000;
 const UI_MS = 100;
@@ -71,6 +74,12 @@ class Game {
   private journalBurst = 0;
   private lastJournalToast = -1e9;
   private lock: TabLock | null = null;
+  private guard = createSaveGuard(localStorage, WRITER_KEY, Math.random().toString(36).slice(2));
+  /** Wall-clock ms of the last frame: survives sleep, unlike performance.now(). */
+  private lastWall = Date.now();
+  /** Errors are reported here (the playtest recorder). */
+  onError: ((e: unknown, where: string) => void) | null = null;
+  private errorShown = false;
   private harmonySig = '';
   private saveCount = 0;
   /** Called once per game frame with the beats that just passed (audio). */
@@ -80,6 +89,7 @@ class Game {
     const { s, recovered } = loadSave();
     this.s = s;
     this.view = { s, n: 0 };
+    this.guard.claim();
     if (recovered) this.message = recovered;
     setNotation(s.settings.notation);
   }
@@ -98,31 +108,51 @@ class Game {
       this.save();
       this.otherTab = true;
     });
+    void navigator.storage?.persist?.().catch(() => false);
     const gap = this.s.savedAt ? (Date.now() - this.s.savedAt) / 1000 : 0;
     if (gap > 5) this.catchUp(gap);
     this.last = performance.now();
-    const loop = (now: number) => {
-      this.frame(now);
-      requestAnimationFrame(loop);
+    this.lastWall = Date.now();
+    safeLoop((now) => this.frame(now), undefined, (e) => this.reportError(e, 'frame'));
+    const checkStale = () => {
+      if (!this.otherTab && !this.guard.canWrite()) this.goStale();
     };
-    requestAnimationFrame(loop);
-    // Background tabs get no animation frames; keep a slow heartbeat so saves stay fresh.
-    setInterval(() => {
-      if (document.hidden) this.frame(performance.now());
-    }, 1000);
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) this.save();
+      else checkStale();
+    });
+    addEventListener('pageshow', checkStale);
+    addEventListener('storage', (e: StorageEvent) => {
+      if (e.key === WRITER_KEY) checkStale();
     });
     addEventListener('pagehide', () => this.save());
+    addEventListener('error', (e) => this.reportError(e.error ?? e.message, 'window'));
+    addEventListener('unhandledrejection', (e) => this.reportError(e.reason, 'promise'));
+  }
+
+  /** Another tab has saved since this one did: stop, and offer to take over. */
+  private goStale(): void {
+    this.otherTab = true;
+  }
+
+  reportError(e: unknown, where: string): void {
+    this.onError?.(e, where);
+    if (!this.errorShown) {
+      this.errorShown = true;
+      this.toast('Something went wrong, but the orrery kept running. If it misbehaves, reload the page.', 'info');
+    }
   }
 
   takeOver(): void {
     this.lock?.take();
     setTimeout(() => {
-      const { s } = loadSave();
+      const { s, recovered } = loadSave();
       this.s = s;
+      this.guard.claim();
+      if (recovered) this.message = recovered;
       this.otherTab = false;
       this.last = performance.now();
+      this.lastWall = Date.now();
       const gap = (Date.now() - s.savedAt) / 1000;
       if (gap > 5) this.catchUp(gap);
       this.bump();
@@ -137,8 +167,14 @@ class Game {
 
   frame(now: number): void {
     if (this.otherTab) return;
-    const dt = Math.max(0, (now - this.last) / 1000);
+    const wall = Date.now();
+    const dt = Math.max(0, (wall - this.lastWall) / 1000);
+    this.lastWall = wall;
     this.last = now;
+    if (dt > 5 && !this.guard.canWrite()) {
+      this.goStale();
+      return;
+    }
     const b0 = this.s.beat;
     if (dt > OFFLINE_GAP_SEC) this.catchUp(dt);
     else if (dt > 0) advanceTime(this.s, dt, { onSegment: autoBuy });
@@ -162,16 +198,16 @@ class Game {
   private foreground(): void {
     const s = this.s;
     if (cometCatch(s)) this.onCommand?.({ c: 'engage' }, 'auto');
-    if (has(s, 'a.dawn') && s.auto.dawn && canDawn(s) && dawnGain(s) >= Math.max(1, s.auto.dawnMinStarlight)) {
+    if (autoDawnAllowed(s) && canDawn(s) && dawnGain(s) >= Math.max(1, s.auto.dawnMinStarlight)) {
       const g = dawnGain(s);
       this.do({ c: 'dawn' }, 'auto');
       this.toast(`Auto-Dawn: +${g} Starlight`, 'info');
     }
-    if (has(s, 'a.harm3') && s.auto.harmonist && !this.harmonistBusy) {
+    if (has(s, 'a.harm3') && s.auto.harmonist && autoHarmonistAllowed(s) && !this.harmonistBusy) {
       const sig = tuningSignature(s);
       if (sig !== this.harmonySig) {
         this.harmonySig = sig;
-        void this.harmonize(ECON.harmonistBudget[3], s.auto.harmonistGoal, 600, true);
+        void this.harmonize(ECON.harmonistBudget[3], s.auto.harmonistGoal, 600, autoEngageAllowed(s));
       }
     }
   }
@@ -189,6 +225,9 @@ class Game {
           this.do({ c: 'applyPeriods', h, idx: inp.sphereIdx!, periods: r.periods }, autoEngage ? 'auto' : 'player');
       }
       if (autoEngage) this.do({ c: 'queueEngage', on: true }, 'auto');
+    } catch (e) {
+      this.toast((e as Error).message, 'info');
+      this.onError?.(e, 'harmonist');
     } finally {
       this.harmonistBusy = false;
       this.bump();
@@ -264,6 +303,10 @@ class Game {
 
   save(): void {
     if (this.otherTab) return;
+    if (!this.guard.canWrite()) {
+      this.goStale();
+      return;
+    }
     try {
       this.s.savedAt = Date.now();
       const str = serialize(this.s);
@@ -275,6 +318,7 @@ class Game {
         localStorage.setItem(BACKUP_KEYS[0], str);
       }
       localStorage.setItem(KEY, str);
+      this.guard.wrote();
     } catch (err) {
       this.message = `The game could not be saved: ${(err as Error).message}`;
     }

@@ -19,7 +19,7 @@ export function onSegment(h: Hook): void {
 export function afterSegment(s: GameState): void {
   if (s.vigil && !s.vigilsDone[s.vigil]) {
     const v = VIGIL_BY_ID.get(s.vigil);
-    if (v && s.brightest >= v.goal) {
+    if (v && s.vigilBest >= v.goal) {
       s.vigilsDone[s.vigil] = true;
       pushEvent(s, { t: 'vigil', id: s.vigil });
       invalidate(s);

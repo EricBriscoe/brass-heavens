@@ -8,10 +8,10 @@ import { HALLS } from './content/halls';
 import { AXIOMS } from './content/axioms';
 import { VIGIL_BY_ID } from './content/vigils';
 import { ALL_RES, ratioKey } from './resonance';
-import { mulberry32 } from './math';
+import { gcd, mulberry32 } from './math';
 import { has, hasAxiom, period, periodsList } from './derived';
 import { gearsFor } from './actions';
-import { primesFor } from './derived';
+import { primesFor, mountsAllowed } from './derived';
 
 const MAX_STARS = 1500;
 
@@ -33,7 +33,15 @@ export function canDawn(s: GameState): boolean {
 }
 
 function mountSmallest(s: GameState, hall: number, count: number): void {
-  const ps = periodsList(s, hall);
+  // Under a Vigil, start from periods that keep its rule where any exist.
+  let ps = periodsList(s, hall);
+  const keep = ps.filter((p) => (s.vigil === 'silence' ? p % 2 === 1 : s.vigil === 'long' ? p >= 30 : true));
+  if (keep.length) ps = keep;
+  if (s.vigil === 'strangers') {
+    const pick: number[] = [];
+    for (const p of ps) if (pick.every((q) => gcd(p, q) === 1)) pick.push(p);
+    ps = pick;
+  }
   const sp = s.halls[hall].spheres;
   for (let i = 0; i < count && i < ps.length; i++) {
     sp[i].owned = sp[i].mounted = sp[i].draftMounted = true;
@@ -53,11 +61,12 @@ export function resetNight(s: GameState): void {
   s.queuedEngage = false;
   s.engagesThisNight = 0;
   s.brightest = -Infinity;
+  s.vigilBest = -Infinity;
   const head = has(s, 'f.head2') ? 2 : has(s, 'f.head1') ? 1 : 0;
   const depth = head === 2 ? 3 : head === 1 ? 2 : 1;
   s.works = { mainspring: s.dawns > 0 || s.precessions > 0, escapement: 0, depth, prime3: head > 0 };
   for (const h of s.halls) h.spheres = h.spheres.map(() => emptySphere(depth));
-  const count = head === 2 ? 5 : head === 1 ? 3 : 1;
+  const count = Math.min(head === 2 ? 5 : head === 1 ? 3 : 1, mountsAllowed(s, 0));
   mountSmallest(s, 0, count);
   if (count > 1 && tuneHook) tuneHook(s, 0);
   s.engagesThisNight = 0;
@@ -80,7 +89,7 @@ function addStars(s: GameState, gain: number): void {
   }
 }
 
-export function dawn(s: GameState): boolean {
+export function dawn(s: GameState, nextVigil: string | null = null): boolean {
   if (!canDawn(s)) return false;
   const gain = dawnGain(s);
   s.starlight += gain;
@@ -89,7 +98,7 @@ export function dawn(s: GameState): boolean {
   s.dawns++;
   if (gain > 0) addStars(s, gain);
   s.night++;
-  s.vigil = null;
+  s.vigil = nextVigil;
   s.cometAt = -1;
   resetNight(s);
   return true;
@@ -123,10 +132,7 @@ export function buyNode(s: GameState, id: string): boolean {
 
 export function startVigil(s: GameState, id: string): boolean {
   if (!has(s, 'a.vigil') || !VIGIL_BY_ID.has(id) || !canDawn(s)) return false;
-  dawn(s);
-  s.vigil = id;
-  s.cometAt = -1;
-  invalidate(s);
+  dawn(s, id);
   return true;
 }
 

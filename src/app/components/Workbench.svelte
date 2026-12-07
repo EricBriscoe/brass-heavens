@@ -3,7 +3,7 @@
   import { fmtLog, fmtTime } from '../format';
   import { compileHall, live } from '../../engine/live';
   import { avgPerBeat } from '../../engine/tuning';
-  import { draftChanged, engage, queueEngage, resetDraft, setGear, setDraftPeriod, toggleMount, validateDraft } from '../../engine/actions';
+  import { draftChanged, validateDraft, vigilBroken } from '../../engine/actions';
   import { has, period, periodsList, primesFor, tempo, mountsAllowed } from '../../engine/derived';
   import { suggestOneChange } from '../../engine/harmonist';
   import { RES_BY_KEY } from '../../engine/resonance';
@@ -21,6 +21,7 @@
   const draft = $derived(compileHall(V.s, h, true));
   const cur = $derived(live(V.s).halls.find((x) => x.hall === h));
   const reasons = $derived(validateDraft(V.s));
+  const broken = $derived(vigilBroken(V.s));
   const changed = $derived(draftChanged(V.s));
   const primes = $derived(primesFor(V.s, h));
   const periods = $derived(periodsList(V.s, h));
@@ -115,18 +116,20 @@
     </div>
   {/if}
 
-  {#if reasons.length && changed}
+  {#if broken}<p class="small warn">The running tuning breaks the Vigil’s rule, so its chords do not count toward the goal. Engage one that keeps it.</p>{/if}
+  {#if reasons.length && (changed || V.s.vigil === 'still')}
     <ul class="reasons small warn">{#each reasons as r}<li>{r}</li>{/each}</ul>
   {/if}
 
   <div class="buttons">
-    <button class="primary" class:ready={changed && !reasons.length} onclick={doEngage} disabled={!changed || reasons.length > 0}>Engage</button>
+    <button class="primary" class:ready={changed && !reasons.length} onclick={doEngage} disabled={reasons.length > 0}
+      title={changed ? 'Start the drafted tuning now' : 'Start the same tuning again from beat 0, to time a Grand Conjunction'}>{changed ? 'Engage' : 'Restart the cycle'}</button>
     <button onclick={() => G.do({ c: 'queueEngage', on: !V.s.queuedEngage })} disabled={!changed || reasons.length > 0} aria-pressed={V.s.queuedEngage}>
       {V.s.queuedEngage ? 'Waiting for the Grand Conjunction…' : 'Engage at next Grand Conjunction'}
     </button>
     {#if changed}<button onclick={() => G.do({ c: 'resetDraft' })}>Discard draft</button>{/if}
   </div>
-  {#if changed && forfeit > 0.02 && !V.s.queuedEngage}<p class="tiny dim">Engaging now restarts the cycle and gives up the {Math.round(forfeit * 100)}% already turned.</p>{/if}
+  {#if forfeit > 0.02 && !V.s.queuedEngage}<p class="tiny dim">{changed ? 'Engaging' : 'Restarting'} now gives up the {Math.round(forfeit * 100)}% of the cycle already turned.</p>{/if}
   {#if V.s.vigil === 'still'}<p class="tiny warn">The Still Hand: {Math.max(0, 3 - V.s.engagesThisNight)} Engages left tonight.</p>{/if}
 
   {#if !fog}

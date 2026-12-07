@@ -4,6 +4,7 @@ import { tempo, cometsOn } from '../engine/derived';
 import { upcomingComets } from '../engine/comets';
 import { SPHERES } from '../engine/content/spheres';
 import { C, FONT_UI, FONT_GLYPH, fitCanvas } from './theme';
+import { fmtTime } from '../app/format';
 
 /** A music-box strip of upcoming chimes: one row per sphere, near-linear close to now, compressed further out. */
 export class EphemerisRenderer {
@@ -12,7 +13,7 @@ export class EphemerisRenderer {
     this.ctx = canvas.getContext('2d')!;
   }
 
-  draw(s: GameState, hall: number, draftL: number | null): { horizon: number } {
+  draw(s: GameState, hall: number, draftL: number | null, ghostLabel = 'draft, if engaged now'): { horizon: number } {
     const { w, h, dpr } = fitCanvas(this.canvas);
     const ctx = this.ctx;
     ctx.clearRect(0, 0, w, h);
@@ -42,7 +43,14 @@ export class EphemerisRenderer {
     if (cometsOn(s) && t > 0) {
       for (const cw of upcomingComets(s, 2)) {
         const d0 = (cw.start - s.clock) * t, d1 = (cw.end - s.clock) * t;
-        if (d1 < 0 || d0 > B2) continue;
+        if (d1 < 0) continue;
+        if (d0 > B2) {
+          ctx.fillStyle = C.light;
+          ctx.textAlign = 'right';
+          ctx.fillText(`☄ in ${fmtTime(cw.start - s.clock)} →`, right, 2 * dpr);
+          ctx.textAlign = 'left';
+          break;
+        }
         const xa = x(Math.max(0, d0)), xb = Math.max(xa + 2 * dpr, x(Math.min(B2, d1)));
         ctx.fillStyle = 'rgba(255,241,194,0.10)';
         ctx.fillRect(xa, top, xb - xa, bottom - top);
@@ -122,7 +130,7 @@ export class EphemerisRenderer {
       ctx.setLineDash([]);
       ctx.fillStyle = C.verdigris;
       ctx.textBaseline = 'bottom';
-      ctx.fillText('draft, if engaged now', Math.min(xx + 3 * dpr, right - 110 * dpr), bottom);
+      ctx.fillText(ghostLabel, Math.min(xx + 3 * dpr, right - 110 * dpr), bottom);
     }
     ctx.strokeStyle = C.brass;
     ctx.lineWidth = dpr;

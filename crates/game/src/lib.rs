@@ -1,0 +1,5 @@
+//! Brass Heavens in the browser. Platform-independent pieces live in modules here so they can be
+//! tested natively; `main.rs` mounts the Leptos app.
+
+pub mod crank_governor;
+pub mod telemetry;

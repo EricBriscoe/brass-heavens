@@ -130,6 +130,8 @@ dependencies = [
  "brass-engine",
  "console_error_panic_hook",
  "leptos",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

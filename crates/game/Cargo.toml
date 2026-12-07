@@ -10,3 +10,5 @@ license.workspace = true
 brass-engine = { path = "../engine" }
 leptos = { version = "0.8", features = ["csr"] }
 console_error_panic_hook = "0.1"
+serde.workspace = true
+serde_json.workspace = true

@@ -148,7 +148,7 @@ jobs:
           preview="${GAME_URL/https:\/\//https://ci-}"
           echo "::add-mask::$preview"
           scripts/wait-for-build.sh "$preview" "The preview"
-          PW_BASE_URL="$preview" npx playwright test --project chrome tests/e2e/smoke.spec.ts
+          PW_BASE_URL="$preview" npx playwright test --project=chrome tests/e2e/smoke.spec.ts
       - name: Make it the live site
         if: steps.creds.outputs.ok == 'true'
         run: |

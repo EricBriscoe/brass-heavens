@@ -8,15 +8,17 @@ import { NODES } from '../src/engine/content/firmament';
 import { tuned } from './helpers';
 
 describe('Dawn', () => {
-  it('Starlight formula: floor((log10 BC - 7)^1.5)', () => {
+  it('Starlight formula: floor(3 * (BC / 1e7)^0.1)', () => {
     const s = newGame(1);
     s.brightest = 9;
-    expect(dawnGain(s)).toBe(2);
-    s.brightest = Math.log10(3.8e9);
     expect(dawnGain(s)).toBe(4);
+    s.brightest = 27;
+    expect(dawnGain(s)).toBe(300);
+    s.brightest = 37;
+    expect(dawnGain(s)).toBe(3000);
     s.vigilsDone.long = true;
-    s.brightest = 9;
-    expect(dawnGain(s)).toBe(5);
+    s.brightest = 26;
+    expect(dawnGain(s)).toBe(300);
     s.brightest = -Infinity;
     expect(dawnGain(s)).toBe(0);
   });
@@ -100,7 +102,7 @@ describe('Vigils', () => {
     expect(startVigil(s, 'three')).toBe(true);
     expect(s.vigil).toBe('three');
     expect(s.night).toBe(2);
-    expect(s.starlight).toBe(2);
+    expect(s.starlight).toBe(4);
   });
   it('grants the reward once when the goal is reached', () => {
     const s = newGame(1);
@@ -117,7 +119,7 @@ describe('Precession', () => {
   it('Polestars come from the brightest chord of the Age', () => {
     const s = newGame(1);
     s.brightestAge = 40;
-    expect(polestarGain(s)).toBe(5);
+    expect(polestarGain(s)).toBe(8);
     s.brightestAge = 20;
     expect(polestarGain(s)).toBe(0);
   });
@@ -140,7 +142,7 @@ describe('Precession', () => {
     precess(s);
     expect(s.nodes).toEqual({ 'a.pole': true, 'a.apprentice': true });
     expect(s.starlight).toBe(0);
-    expect(s.polestars).toBe(5);
+    expect(s.polestars).toBe(8);
     expect(s.age).toBe(2);
     expect(s.codex['2:1'].insight).toBe(10);
     expect(s.vigilsDone.fog).toBe(true);

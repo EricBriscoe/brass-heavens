@@ -23,8 +23,9 @@ export function setNightTuner(f: (s: GameState, hall: number) => void): void {
 
 export function dawnGain(s: GameState): number {
   if (s.brightest === -Infinity) return 0;
-  const l = s.brightest + (s.vigilsDone.long ? 1 : 0) - ECON.starlight.offset;
-  return l > 0 ? Math.floor(l ** ECON.starlight.power) : 0;
+  const S = ECON.starlight;
+  const l = s.brightest + (s.vigilsDone.long ? 1 : 0) - S.offset;
+  return l >= 0 ? Math.floor(S.mult * 10 ** (S.k * l)) : 0;
 }
 
 export function canDawn(s: GameState): boolean {

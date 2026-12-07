@@ -125,7 +125,7 @@ export function strength(s: GameState, key: string, hall: number): number {
 }
 
 export function logGlobal(s: GameState): number {
-  return Math.log10((1 + ECON.starBonus * s.starlightTotal) * (1 + ECON.polestarBonus * s.polestarsTotal));
+  return Math.log10((1 + ECON.starLogBonus * Math.log10(1 + s.starlightTotal)) * (1 + ECON.polestarBonus * s.polestarsTotal));
 }
 
 export function logG(s: GameState, hall: number): number {

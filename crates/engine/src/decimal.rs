@@ -495,7 +495,7 @@ impl From<f64> for Decimal {
 }
 
 impl fmt::Display for Decimal {
-    /// `decimal.toString()`: plain below 1e21, otherwise "<mantissa>e±<exponent>".
+    /// `decimal.toString()`: plain below 1e21, otherwise `<mantissa>e±<exponent>`.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if self.is_nan() {
             return f.write_str("NaN");

@@ -133,7 +133,7 @@ fn with_no_readable_save_a_new_orrery_starts() {
 fn every_eighth_save_rotates_the_backups() {
     let m = Mem::default();
     for n in 0..17 {
-        write_save(&m, &format!("ok:{n}"), n);
+        write_save(&m, &format!("ok:{n}"), n).unwrap();
     }
     assert_eq!(m.get(SAVE_KEYS.main).as_deref(), Some("ok:16"));
     assert_eq!(m.get(SAVE_KEYS.backups[0]).as_deref(), Some("ok:16"));

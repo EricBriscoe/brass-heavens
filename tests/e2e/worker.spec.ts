@@ -1,0 +1,31 @@
+import { test, expect } from '@playwright/test';
+
+// Runs only against `wrangler dev` (or the live Worker) with the admin token in the environment.
+const token = process.env.ADMIN_TOKEN;
+test.skip(!token || !process.env.PW_BASE_URL, 'needs the Worker and ADMIN_TOKEN');
+const auth = { authorization: `Bearer ${token}` };
+
+test('worker: a played session reaches the admin API, and can be deleted', async ({ page, request }) => {
+  await page.goto('/');
+  const sent = page.waitForResponse((r) => r.url().endsWith('/api/ingest') && r.status() === 200);
+  for (let i = 0; i < 6; i++) await page.getByRole('button', { name: 'Turn the crank' }).click();
+  await page.getByRole('button', { name: 'That’s fine' }).click();
+  await sent;
+  const player = await page.evaluate(() => localStorage.getItem('brass-heavens/player'));
+  const res = await request.get(`/api/admin/player/${player}`, { headers: auth });
+  expect(res.status()).toBe(200);
+  const body = await res.json();
+  expect(body.events.some((e: { kind: string; data: string }) => e.kind === 'act' && JSON.parse(e.data).c === 'crank')).toBe(true);
+  expect(body.snapshots.length).toBeGreaterThan(0);
+  const snap = await request.get(`/api/admin/snapshot/${body.snapshots[0].id}`, { headers: auth });
+  expect((await snap.json()).save).toMatch(/^BH1:/);
+  const overview = await (await request.get('/api/admin/overview', { headers: auth })).json();
+  expect(overview.players.some((p: { id: string }) => p.id === player)).toBe(true);
+
+  expect((await request.get('/api/admin/overview')).status()).toBe(401);
+  expect((await request.get('/api/admin/overview', { headers: { authorization: 'Bearer nope' } })).status()).toBe(401);
+  expect((await request.post('/api/ingest', { data: '{"v":2}' })).status()).toBe(400);
+
+  expect((await request.post('/api/forget', { data: { player } })).status()).toBe(200);
+  expect((await request.get(`/api/admin/player/${player}`, { headers: auth })).status()).toBe(404);
+});

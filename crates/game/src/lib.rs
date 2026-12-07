@@ -2,4 +2,5 @@
 //! tested natively; `main.rs` mounts the Leptos app.
 
 pub mod crank_governor;
+pub mod format;
 pub mod telemetry;

@@ -75,3 +75,17 @@ fn ported_format_tests() {
     assert_eq!(fmt_time(f64::INFINITY), "never");
     assert_eq!(fmt_time(86400.0 * 400.0), "never");
 }
+
+#[test]
+fn the_auto_dawn_toast_formats_starlight_like_the_top_bar() {
+    use brass_game::format::{Notation, set_notation};
+    set_notation(Notation::Scientific);
+    assert_eq!(
+        brass_game::game::auto_dawn_text(124_989_174.0),
+        "Auto-Dawn: +1.25e8 Starlight"
+    );
+    assert_eq!(
+        brass_game::game::auto_dawn_text(42.0),
+        "Auto-Dawn: +42 Starlight"
+    );
+}

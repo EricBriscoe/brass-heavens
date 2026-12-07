@@ -103,6 +103,11 @@ fn random_seed() -> f64 {
     to_uint32(js_sys::Math::random() * 4_294_967_296.0) as f64
 }
 
+/// The toast for an automatic Dawn, with Starlight in the player's notation as the top bar shows it.
+pub fn auto_dawn_text(gain: f64) -> String {
+    format!("Auto-Dawn: +{} Starlight", crate::format::fmt(gain))
+}
+
 /// The signals panels read. Cheap to copy; provided as context by the app.
 #[derive(Clone, Copy)]
 pub struct Store {
@@ -851,13 +856,7 @@ impl Store {
         }
         if let Some(gain) = dawn {
             self.cmd(Command::Dawn, Src::Auto);
-            self.toast(
-                &format!(
-                    "Auto-Dawn: +{} Starlight",
-                    brass_engine::decimal::js_number_to_string(gain)
-                ),
-                ToastKind::Info,
-            );
+            self.toast(&auto_dawn_text(gain), ToastKind::Info);
         }
         if let Some((goal, engage)) = harmonize {
             self.harmonize(econ().harmonist_budget[3], goal, 600.0, engage, None);

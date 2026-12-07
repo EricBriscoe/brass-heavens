@@ -2,7 +2,7 @@
 //! loop, saves, guards against other tabs, pools crank presses, routes events, and records the
 //! playtest. Panels read it through [`Store`], whose `view` signal ticks ten times a second.
 
-use crate::audio::{Cycle, Music, Voice};
+use crate::audio::{Cycle, Music, Voice, audition_strikes};
 use crate::browser::{self, BUILD, Local};
 use crate::crank_governor::{CrankGovernor, GovernorOpts, GovernorStats, Press, SlipInfo};
 use crate::format::{js_to_fixed, set_notation};
@@ -19,7 +19,7 @@ use brass_engine::automation::{
 use brass_engine::cache::invalidate;
 use brass_engine::commands::{Command, apply_command};
 use brass_engine::content::economy::econ;
-use brass_engine::derived::{has, tempo};
+use brass_engine::derived::{has, period, tempo};
 use brass_engine::harmonist::{Goal, build_search_input, tuning_signature};
 use brass_engine::jsmath::{to_int32, to_uint32};
 use brass_engine::live::live;
@@ -499,6 +499,28 @@ impl Store {
     /// Restarts the music if the browser paused it (see [`crate::audio::Music::revive`]).
     pub fn revive_music(&self) {
         with_mut(|g| g.music.revive());
+    }
+
+    /// Rings the current Hall's draft: `Some(i)` right after sphere `i`'s period changed (it leads,
+    /// even if it is not mounted in the draft), `None` for the whole draft (Listen).
+    pub fn audition(&self, changed: Option<usize>) {
+        let h = self.hall.get_untracked();
+        with_mut(|g| {
+            let mut periods = Vec::new();
+            let mut lead = None;
+            for (i, sp) in g.s.halls[h].spheres.iter().enumerate() {
+                if sp.owned && (sp.draft_mounted || changed == Some(i)) {
+                    if changed == Some(i) {
+                        lead = Some(periods.len());
+                    }
+                    periods.push(period(&sp.draft_gears));
+                }
+            }
+            if changed.is_some() && lead.is_none() {
+                return;
+            }
+            g.music.audition(&audition_strikes(&periods, lead));
+        });
     }
 
     pub fn apply_volume(&self) {

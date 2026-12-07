@@ -1,6 +1,9 @@
 //! Tuning and scheduling of the orrery's chimes (src/audio/audio.ts; tests/render.test.ts).
 
-use brass_game::audio::{BELL_PARTIALS, Cycle, Voice, gc_pitch, pitch_for, schedule};
+use brass_game::audio::{
+    AUDITION_CHORD_AFTER, AUDITION_GAP, BELL_PARTIALS, Cycle, Voice, audition_strikes, gc_pitch,
+    pitch_for, schedule,
+};
 
 #[test]
 fn tunes_the_slowest_sphere_to_a3_and_ratios_to_just_intervals() {
@@ -75,4 +78,35 @@ fn a_long_jump_rings_nothing() {
     let all = [v("0:0", 2.0)];
     assert!(schedule(&all, &[], 0.0, 49.0, 1.0, 1.0).bells.is_empty());
     assert!(schedule(&all, &[], 0.0, 0.0, 1.0, 1.0).bells.is_empty());
+}
+
+#[test]
+fn a_changed_period_leads_its_chord_and_the_others_sound_under_it() {
+    let s = audition_strikes(&[2.0, 3.0, 6.0], Some(1));
+    assert_eq!(s.len(), 3);
+    assert_eq!(s[0].f, pitch_for(3.0, 6.0));
+    assert!(s.iter().all(|x| x.at == 0.0));
+    assert!(s[0].gain > s[1].gain && s[1].gain == s[2].gain);
+}
+
+#[test]
+fn listen_plays_the_draft_slowest_first_then_all_together() {
+    let s = audition_strikes(&[2.0, 3.0, 6.0], None);
+    assert_eq!(s.len(), 6);
+    let firsts: Vec<f64> = s[..3].iter().map(|x| x.f).collect();
+    assert_eq!(
+        firsts,
+        [
+            pitch_for(6.0, 6.0),
+            pitch_for(3.0, 6.0),
+            pitch_for(2.0, 6.0)
+        ]
+    );
+    assert_eq!(s[1].at - s[0].at, AUDITION_GAP);
+    assert!(
+        s[3..]
+            .iter()
+            .all(|x| x.at == s[2].at + AUDITION_CHORD_AFTER)
+    );
+    assert!(audition_strikes(&[], None).is_empty());
 }

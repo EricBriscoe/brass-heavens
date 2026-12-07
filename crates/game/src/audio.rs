@@ -64,6 +64,49 @@ pub struct Plan {
     pub bells: Vec<Strike>,
 }
 
+/// Seconds between the notes of a Listen arpeggio.
+pub const AUDITION_GAP: f64 = 0.18;
+/// Seconds from a Listen arpeggio's last note to the chord.
+pub const AUDITION_CHORD_AFTER: f64 = 0.35;
+
+/// What to play when trying a draft. `Some(k)`: period `k` just changed, so it sounds loud with the
+/// rest of the draft soft beneath it. `None` (Listen): the draft slowest to fastest, then together.
+pub fn audition_strikes(periods: &[f64], changed: Option<usize>) -> Vec<Strike> {
+    let Some(slowest) = periods.iter().copied().reduce(f64::max) else {
+        return Vec::new();
+    };
+    let strike = |p: f64, at: f64, gain: f64| Strike {
+        f: pitch_for(p, slowest),
+        at,
+        gain,
+        decay: 1.6,
+    };
+    match changed {
+        Some(k) => {
+            let Some(&lead) = periods.get(k) else {
+                return Vec::new();
+            };
+            let mut out = vec![strike(lead, 0.0, 0.3)];
+            out.extend(
+                (periods.iter().enumerate())
+                    .filter(|&(i, _)| i != k)
+                    .map(|(_, &p)| strike(p, 0.0, 0.1)),
+            );
+            out
+        }
+        None => {
+            let mut order = periods.to_vec();
+            order.sort_by(|a, b| b.total_cmp(a));
+            let mut out: Vec<Strike> = (order.iter().enumerate())
+                .map(|(i, &p)| strike(p, i as f64 * AUDITION_GAP, 0.22))
+                .collect();
+            let chord = out.last().map_or(0.0, |s| s.at) + AUDITION_CHORD_AFTER;
+            out.extend(periods.iter().map(|&p| strike(p, chord, 0.15)));
+            out
+        }
+    }
+}
+
 /// What to play for a frame in which beats `b0` → `b1` passed in `dt` seconds at `tempo` beats/s.
 pub fn schedule(all: &[Voice], cycles: &[Cycle], b0: f64, b1: f64, dt: f64, tempo: f64) -> Plan {
     let mut plan = Plan::default();
@@ -143,6 +186,8 @@ pub struct Music {
     g: Option<Graph>,
     voices: std::rc::Rc<std::cell::Cell<u32>>,
     drones: HashMap<String, (web_sys::OscillatorNode, web_sys::GainNode)>,
+    /// The notes of the latest audition; the next one cuts them off.
+    auditioning: Vec<(web_sys::OscillatorNode, web_sys::GainNode)>,
     volume: f64,
     muted: bool,
     /// Wall-clock ms of the last attempt to restart a paused context.
@@ -155,6 +200,7 @@ impl Default for Music {
             g: None,
             voices: Default::default(),
             drones: HashMap::new(),
+            auditioning: Vec::new(),
             volume: 0.6,
             muted: true,
             last_revive: f64::NEG_INFINITY,
@@ -211,6 +257,7 @@ impl Music {
             // A closed context never plays again: start over with a new one.
             self.g = None;
             self.drones.clear();
+            self.auditioning.clear();
             self.voices = Default::default();
         }
         if self.g.is_none() {
@@ -250,19 +297,16 @@ impl Music {
         }
     }
 
-    fn bell(&self, s: Strike, now: f64) {
-        let Some(g) = &self.g else { return };
-        if self.voices.get() >= MAX_VOICES {
-            return;
-        }
-        self.voices.set(self.voices.get() + 1);
+    /// Starts one bell note on the graph and returns its oscillators (fundamental first).
+    fn ring(g: &Graph, s: Strike, now: f64) -> Vec<(web_sys::OscillatorNode, web_sys::GainNode)> {
         let when = now + s.at;
+        let mut nodes = Vec::new();
         for (m, a, share) in BELL_PARTIALS {
             if s.f * m > 9000.0 {
                 break;
             }
             let (Ok(o), Ok(gain)) = (g.ctx.create_oscillator(), g.ctx.create_gain()) else {
-                return;
+                break;
             };
             let d = s.decay * share;
             o.frequency().set_value((s.f * m) as f32);
@@ -276,13 +320,46 @@ impl Music {
                 .and_then(|n| n.connect_with_audio_node(&g.bus));
             let _ = o.start_with_when(when);
             let _ = o.stop_with_when(when + d + 0.05);
-            if m == 1.0 {
-                let voices = self.voices.clone();
-                let done = wasm_bindgen::closure::Closure::once_into_js(move || {
-                    voices.set(voices.get().saturating_sub(1))
-                });
-                o.set_onended(Some(wasm_bindgen::JsCast::unchecked_ref(&done)));
-            }
+            nodes.push((o, gain));
+        }
+        nodes
+    }
+
+    fn bell(&self, s: Strike, now: f64) {
+        let Some(g) = &self.g else { return };
+        if self.voices.get() >= MAX_VOICES {
+            return;
+        }
+        let nodes = Self::ring(g, s, now);
+        let Some((fundamental, _)) = nodes.first() else {
+            return;
+        };
+        self.voices.set(self.voices.get() + 1);
+        let voices = self.voices.clone();
+        let done = wasm_bindgen::closure::Closure::once_into_js(move || {
+            voices.set(voices.get().saturating_sub(1))
+        });
+        fundamental.set_onended(Some(wasm_bindgen::JsCast::unchecked_ref(&done)));
+    }
+
+    /// Plays a draft being tried (see [`audition_strikes`]) beside the music, not in place of it:
+    /// auditions never count against the music's voices. Each audition cuts off the one before,
+    /// so stepping quickly always sounds the latest choice. Silent when muted or never started.
+    pub fn audition(&mut self, strikes: &[Strike]) {
+        self.revive();
+        if self.muted {
+            return;
+        }
+        let Some(g) = &self.g else { return };
+        let now = g.ctx.current_time();
+        for (o, gain) in self.auditioning.drain(..) {
+            let p = gain.gain();
+            let _ = p.cancel_scheduled_values(now);
+            let _ = p.set_target_at_time(0.0, now, 0.015);
+            let _ = o.stop_with_when(now + 0.1);
+        }
+        for &s in strikes {
+            self.auditioning.extend(Self::ring(g, s, now));
         }
     }
 

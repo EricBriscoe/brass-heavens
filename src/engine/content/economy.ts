@@ -18,5 +18,5 @@ export const ECON = {
   offlineBaseHours: 8,
   comet: { minSec: 600, maxSec: 1200, windowSec: 3, mult: 5 },
   crankLeadSec: 2,
-  harmonistBudget: [0, 200, 5000, 100000],
+  harmonistBudget: [0, 200, 5000, 40000],
 } as const;

@@ -59,6 +59,7 @@ export function resetNight(s: GameState): void {
   const count = head === 2 ? 5 : head === 1 ? 3 : 1;
   mountSmallest(s, 0, count);
   if (count > 1 && tuneHook) tuneHook(s, 0);
+  s.engagesThisNight = 0;
   invalidate(s);
 }
 

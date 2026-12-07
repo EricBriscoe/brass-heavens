@@ -764,8 +764,9 @@ fn exact_digits(x: f64) -> Option<String> {
     let zeros = m.trailing_zeros();
     m >>= zeros;
     e += zeros as i32;
-    // x = m·2^e with m odd: m·2^e (e ≥ 0) or m·5^-e (e < 0) holds its digits, with no trailing
-    // zeros. Past these bounds there are more than 18 of them.
+    // x = m·2^e with m odd: m·2^e (e ≥ 0) or m·5^-e (e < 0) holds its digits. Past these bounds
+    // there are more than 18 of them. Digits ending in zeros never make a tie: the two neighbours
+    // would be 10^z apart with z ≤ e, and two outputs that far apart cannot both read back as x.
     let v = match e {
         0..=74 => u128::from(m) << e,
         -27..=-1 => u128::from(m) * 5u128.pow(e.unsigned_abs()),

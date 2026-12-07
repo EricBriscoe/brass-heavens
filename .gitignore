@@ -10,3 +10,4 @@ playwright-report/
 .playtest-admin-token
 /target
 /crates/*/dist
+/dist-rust

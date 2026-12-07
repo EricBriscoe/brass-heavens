@@ -1,6 +1,7 @@
 //! Brass Heavens in the browser. Platform-independent pieces live in modules here so they can be
 //! tested natively; `main.rs` mounts the Leptos app.
 
+pub mod audio;
 pub mod crank_governor;
 pub mod format;
 pub mod playtest;

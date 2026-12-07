@@ -1,0 +1,78 @@
+//! Tuning and scheduling of the orrery's chimes (src/audio/audio.ts; tests/render.test.ts).
+
+use brass_game::audio::{BELL_PARTIALS, Cycle, Voice, gc_pitch, pitch_for, schedule};
+
+#[test]
+fn tunes_the_slowest_sphere_to_a3_and_ratios_to_just_intervals() {
+    assert_eq!(pitch_for(12.0, 12.0), 220.0);
+    assert!((pitch_for(8.0, 12.0) / pitch_for(12.0, 12.0) - 1.5).abs() < 1e-9);
+    assert!((pitch_for(2.0, 6.0) / pitch_for(3.0, 6.0) - 1.5).abs() < 1e-9);
+}
+
+#[test]
+fn folds_everything_into_three_octaves_above_a3() {
+    for (p, slowest) in [(1.0, 720.0), (1.0, 7.0), (5.0, 13.0), (13.0, 13.0)] {
+        let f = pitch_for(p, slowest);
+        assert!((220.0..1760.0).contains(&f), "{f}");
+        let octaves: f64 = (220.0 * slowest / p / f).log2();
+        assert!((octaves - octaves.round()).abs() < 1e-9);
+    }
+}
+
+#[test]
+fn rings_with_quieter_shorter_harmonic_overtones() {
+    for (m, _, _) in BELL_PARTIALS {
+        assert_eq!(m.fract(), 0.0);
+    }
+    for k in 1..BELL_PARTIALS.len() {
+        assert!(BELL_PARTIALS[k].1 < BELL_PARTIALS[k - 1].1);
+        assert!(BELL_PARTIALS[k].2 < BELL_PARTIALS[k - 1].2);
+    }
+}
+
+#[test]
+fn sounds_the_grand_conjunction_an_octave_below_the_slowest_sphere() {
+    assert_eq!(gc_pitch(12.0), 110.0);
+}
+
+fn v(key: &str, p: f64) -> Voice {
+    Voice { key: key.into(), p }
+}
+
+#[test]
+fn spheres_chime_on_their_beats_and_a_chord_shares_one_loudness() {
+    let all = [v("0:0", 2.0), v("0:1", 3.0)];
+    let cycles = [Cycle { full_l: 6.0, n: 2 }];
+    let s = schedule(&all, &cycles, 5.0, 6.0, 1.0 / 60.0, 1.0);
+    assert!(s.drones.is_empty());
+    // Beat 6: both spheres, a chord, plus the Grand Conjunction.
+    let gains: Vec<f64> = s.bells.iter().map(|b| b.gain).collect();
+    let each = 0.2 / 2f64.sqrt();
+    assert_eq!(gains, [each, each, 0.2]);
+    assert_eq!(s.bells[2].f, 110.0);
+    assert_eq!(s.bells[2].decay, 3.0);
+    assert!(s.bells.iter().all(|b| (b.at - 0.04).abs() < 1e-12));
+}
+
+#[test]
+fn fast_spheres_drone_instead_of_chiming() {
+    let all = [v("0:0", 1.0), v("0:1", 4.0)];
+    let s = schedule(&all, &[], 0.0, 4.0, 0.1, 10.0);
+    assert_eq!(s.drones.len(), 1);
+    assert_eq!(s.drones[0].0, "0:0");
+    assert!((s.drones[0].2 - 0.05).abs() < 1e-12);
+    assert!(
+        s.bells.iter().all(|b| b.f == pitch_for(4.0, 4.0)),
+        "the drone does not also chime"
+    );
+    assert_eq!(s.bells.len(), 1);
+    // Spread across the frame, at most 0.1 s.
+    assert!((s.bells[0].at - (0.04 + 0.75 * 0.1)).abs() < 1e-12);
+}
+
+#[test]
+fn a_long_jump_rings_nothing() {
+    let all = [v("0:0", 2.0)];
+    assert!(schedule(&all, &[], 0.0, 49.0, 1.0, 1.0).bells.is_empty());
+    assert!(schedule(&all, &[], 0.0, 0.0, 1.0, 1.0).bells.is_empty());
+}

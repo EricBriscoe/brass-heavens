@@ -13,7 +13,7 @@ use std::fmt::{self, Write as _};
 pub struct JsStr(pub Vec<u16>);
 
 /// A JSON value as `JSON.parse` builds it.
-#[derive(Debug, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Json {
     Null,
     Bool(bool),
@@ -24,11 +24,11 @@ pub enum Json {
 }
 
 /// An array. Dropped iteratively, so a deeply nested value cannot overflow the stack.
-#[derive(Debug, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Arr(pub Vec<Json>);
 
 /// An object: own properties in creation order. [`Obj::ordered`] gives JavaScript's enumeration order.
-#[derive(Debug, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Obj(pub Vec<(JsStr, Json)>);
 
 /// What JavaScript would have thrown.
@@ -475,9 +475,19 @@ enum Open<'a> {
 
 /// `JSON.stringify(v)`.
 pub fn stringify(v: &Json) -> String {
-    let mut out = String::new();
-    let mut stack: Vec<Open> = Vec::new();
-    let mut next = Some(v);
+    write_json(String::new(), Vec::new(), Some(v))
+}
+
+/// `JSON.stringify(o)` for an object.
+pub fn stringify_obj(o: &Obj) -> String {
+    write_json(
+        "{".into(),
+        vec![Open::Obj(o.ordered().into_iter(), false)],
+        None,
+    )
+}
+
+fn write_json<'a>(mut out: String, mut stack: Vec<Open<'a>>, mut next: Option<&'a Json>) -> String {
     loop {
         match next.take() {
             Some(Json::Null) => out.push_str("null"),

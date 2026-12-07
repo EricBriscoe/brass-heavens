@@ -52,6 +52,77 @@ fn is_safe_integer(x: f64) -> bool {
     is_integer(x) && x.abs() <= 9_007_199_254_740_991.0
 }
 
+/// The significant digits of a positive double's exact decimal value, when there are few enough
+/// (at most 18 matter) that it can sit exactly halfway between two shortest outputs.
+fn exact_digits(x: f64) -> Option<String> {
+    let bits = x.to_bits();
+    let biased = ((bits >> 52) & 0x7ff) as i32;
+    let fraction = bits & ((1u64 << 52) - 1);
+    let (mut m, mut e) = if biased == 0 {
+        (fraction, -1074)
+    } else {
+        (fraction | 1 << 52, biased - 1075)
+    };
+    if m == 0 {
+        return None;
+    }
+    let zeros = m.trailing_zeros();
+    m >>= zeros;
+    e += zeros as i32;
+    // x = m·2^e with m odd: m·2^e (e >= 0) or m·5^-e (e < 0) holds its digits. Past these bounds
+    // there are more than 18 of them. Digits ending in zeros never make a tie: the two neighbours
+    // would be 10^z apart with z <= e, and two outputs that far apart cannot both read back as x.
+    let v = match e {
+        0..=74 => u128::from(m) << e,
+        -27..=-1 => u128::from(m) * 5u128.pow(e.unsigned_abs()),
+        _ => return None,
+    };
+    Some(v.to_string())
+}
+
+/// `"129"` → `"130"`, or `None` when the carry adds a digit.
+fn increment(digits: &str) -> Option<String> {
+    let mut d = digits.as_bytes().to_vec();
+    for i in (0..d.len()).rev() {
+        if d[i] < b'9' {
+            d[i] += 1;
+            return String::from_utf8(d).ok();
+        }
+        d[i] = b'0';
+    }
+    None
+}
+
+/// ECMAScript's digits s and exponent n for x > 0 (x = 0.s × 10^n): the fewest digits that read
+/// back as x, the closest to x among those, and on an exact tie the even one. Rust's shortest
+/// output is the same, except that it breaks exact ties upward (94253725651651.625 → …63, where
+/// V8 has …62). From the worker port (crates/worker/src/js.rs), which found the difference.
+fn shortest_digits(x: f64) -> (String, i32) {
+    let sci = format!("{x:e}");
+    let (mantissa, exp) = sci.split_once('e').unwrap_or((&sci, "0"));
+    let digits: String = mantissa.chars().filter(|c| *c != '.').collect();
+    let n = exp.parse::<i32>().unwrap_or(0) + 1;
+    if let Some(exact) = exact_digits(x)
+        && exact.len() == digits.len() + 1
+        && exact.ends_with('5')
+    {
+        let low = exact[..digits.len()].to_string();
+        let even = if low.ends_with(['0', '2', '4', '6', '8']) {
+            Some(low)
+        } else {
+            increment(&low)
+        };
+        if let Some(even) = even
+            && even != digits
+            && !even.ends_with('0')
+            && format!("0.{even}e{n}").parse::<f64>() == Ok(x)
+        {
+            return (even, n);
+        }
+    }
+    (digits, n)
+}
+
 /// JavaScript's `String(x)` for a number (ECMAScript Number::toString with radix 10).
 pub fn js_number_to_string(x: f64) -> String {
     if x.is_nan() {
@@ -66,12 +137,8 @@ pub fn js_number_to_string(x: f64) -> String {
     if x.is_infinite() {
         return "Infinity".into();
     }
-    // Shortest round-trip digits, as JavaScript requires: "d.ddde±x".
-    let sci = format!("{x:e}");
-    let (mant, exp) = sci.split_once('e').unwrap();
-    let digits: String = mant.chars().filter(|c| *c != '.').collect();
+    let (digits, n) = shortest_digits(x);
     let k = digits.len() as i32;
-    let n = exp.parse::<i32>().unwrap() + 1;
     if k <= n && n <= 21 {
         format!("{digits}{}", "0".repeat((n - k) as usize))
     } else if 0 < n && n <= 21 {
@@ -89,7 +156,6 @@ pub fn js_number_to_string(x: f64) -> String {
     }
 }
 
-/// JavaScript's `parseFloat`: the longest numeric prefix after leading white space, or NaN.
 /// Add one to a string of decimal digits (carrying; may grow by a digit).
 fn increment_digits(d: &mut Vec<u8>) {
     for i in (0..d.len()).rev() {
@@ -167,6 +233,7 @@ pub fn js_to_exponential(x: f64, digits: usize) -> String {
     out
 }
 
+/// JavaScript's `parseFloat`: the longest numeric prefix after leading white space, or NaN.
 pub fn js_parse_float(s: &str) -> f64 {
     let t = s.trim_start_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
     let b = t.as_bytes();

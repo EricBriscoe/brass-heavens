@@ -6,6 +6,7 @@ pub mod browser;
 pub mod crank_governor;
 pub mod format;
 pub mod game;
+pub mod harmonist_client;
 pub mod helpers;
 pub mod pacing;
 pub mod playtest;

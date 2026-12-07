@@ -20,12 +20,9 @@ use brass_engine::cache::invalidate;
 use brass_engine::commands::{Command, apply_command};
 use brass_engine::content::economy::econ;
 use brass_engine::derived::{has, tempo};
-use brass_engine::harmonist::{
-    Goal, SearchInput, SearchResult, build_search_input, search_tuning, tuning_signature,
-};
+use brass_engine::harmonist::{Goal, build_search_input, tuning_signature};
 use brass_engine::jsmath::{to_int32, to_uint32};
 use brass_engine::live::live;
-use brass_engine::math::mulberry32;
 use brass_engine::prestige::{can_dawn, dawn_gain};
 use brass_engine::save::{deserialize, export_string, import_string, serialize};
 use brass_engine::state::{GameEvent, GameState, new_game};
@@ -478,6 +475,28 @@ impl Store {
         let store = *self;
         store.harmonist_busy.set(true);
         leptos::task::spawn_local(async move {
+            if let Err(e) = store
+                .harmonize_all(budget, goal, max_cycle_sec, auto_engage, only_hall)
+                .await
+            {
+                store.toast(&e, ToastKind::Info);
+                store.report_error(&e, "", "harmonist");
+            }
+            store.harmonist_busy.set(false);
+            store.bump();
+        });
+    }
+
+    async fn harmonize_all(
+        &self,
+        budget: f64,
+        goal: Goal,
+        max_cycle_sec: f64,
+        auto_engage: bool,
+        only_hall: Option<usize>,
+    ) -> Result<(), String> {
+        let store = *self;
+        {
             let halls: Vec<usize> = store.peek(|s| {
                 (0..s.halls.len())
                     .filter(|&i| s.halls[i].owned && only_hall.is_none_or(|h| h == i))
@@ -493,7 +512,7 @@ impl Store {
                 if inp.log_masses.is_empty() {
                     continue;
                 }
-                let r = search(inp.clone(), budget, seed).await;
+                let r = crate::harmonist_client::search(inp.clone(), budget, seed).await?;
                 if r.score > f64::NEG_INFINITY && r.periods.len() == inp.log_masses.len() {
                     let src = if auto_engage { Src::Auto } else { Src::Player };
                     store.cmd(
@@ -509,9 +528,8 @@ impl Store {
             if auto_engage {
                 store.cmd(Command::QueueEngage { on: true }, Src::Auto);
             }
-            store.harmonist_busy.set(false);
-            store.bump();
-        });
+        }
+        Ok(())
     }
 
     // ---- Playtest ------------------------------------------------------------------------------
@@ -1105,12 +1123,4 @@ async fn send_batch(body: String, keepalive: bool) -> bool {
     let status = browser::post_json("/api/ingest", &body, keepalive).await;
     // A batch the server will never accept (bad, too large, or for a deleted player) is dropped.
     (200..300).contains(&status) || matches!(status, 400 | 410 | 413)
-}
-
-/// The Harmonist's search. (Runs here for now; a Web Worker keeps long searches off the frame.)
-async fn search(inp: SearchInput, budget: f64, seed: f64) -> SearchResult {
-    // Let the busy state paint before the search starts.
-    gloo_timers::future::TimeoutFuture::new(0).await;
-    let mut rng = mulberry32(seed);
-    search_tuning(&inp, budget, &mut || rng.next())
 }

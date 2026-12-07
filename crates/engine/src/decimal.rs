@@ -3,7 +3,8 @@
 //!
 //! Both fields are `f64`, as in JavaScript, so NaN states and the library's quirks carry over
 //! (for example, a non-finite mantissa given to `from_mantissa_exponent` yields zero).
-//! Transcendental functions come from the pure-Rust `libm`, so native tests and WebAssembly agree.
+//! Transcendental functions come from `jsmath` (V8's own algorithms, in pure Rust), so native tests
+//! and WebAssembly agree.
 
 use std::fmt;
 use std::ops::{Add, Div, Mul, Neg, Sub};
@@ -38,12 +39,9 @@ pub fn js_round(x: f64) -> f64 {
     if x - f >= 0.5 { f + 1.0 } else { f }
 }
 
-/// JavaScript's `Math.pow`, which differs from C's `pow` for a base of ±1 and an infinite exponent.
+/// JavaScript's `Math.pow` (see [`crate::jsmath::pow`]).
 pub fn js_pow(x: f64, y: f64) -> f64 {
-    if y.is_infinite() && x.abs() == 1.0 {
-        return f64::NAN;
-    }
-    libm::pow(x, y)
+    crate::jsmath::pow(x, y)
 }
 
 fn is_integer(x: f64) -> bool {
@@ -167,7 +165,7 @@ impl Decimal {
         if self.m == 0.0 {
             return Self::ZERO;
         }
-        let temp = libm::log10(self.m.abs()).floor();
+        let temp = crate::jsmath::log10(self.m.abs()).floor();
         self.m = if temp == NUMBER_EXP_MIN {
             self.m * 10.0 / 1e-323
         } else {
@@ -306,11 +304,11 @@ impl Decimal {
     }
 
     pub fn log10(self) -> f64 {
-        self.e + libm::log10(self.m)
+        self.e + crate::jsmath::log10(self.m)
     }
 
     fn abs_log10(self) -> f64 {
-        self.e + libm::log10(self.m.abs())
+        self.e + crate::jsmath::log10(self.m.abs())
     }
 
     /// `Decimal.pow10(x)`.
@@ -340,7 +338,7 @@ impl Decimal {
         }
         let new_exponent = temp.trunc();
         let residue = temp - new_exponent;
-        let m = js_pow(10.0, n * libm::log10(self.m) + residue);
+        let m = js_pow(10.0, n * crate::jsmath::log10(self.m) + residue);
         if m.is_finite() && m != 0.0 {
             return Self::from_mantissa_exponent(m, new_exponent);
         }
@@ -374,7 +372,7 @@ impl From<f64> for Decimal {
         if v == 0.0 {
             return Self::ZERO;
         }
-        let e = libm::log10(v.abs()).floor();
+        let e = crate::jsmath::log10(v.abs()).floor();
         let m = if e == NUMBER_EXP_MIN {
             v * 10.0 / 1e-323
         } else {

@@ -152,6 +152,34 @@ pub fn periods_list(s: &GameState, hall: usize) -> Vec<f64> {
     periods_from(&primes_for(s, hall), s.works.depth)
 }
 
+/// One resonance a period would form: with sphere `with`, as ratio `key`; `new` when not yet discovered.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Ring {
+    pub with: usize,
+    pub key: String,
+    pub new: bool,
+}
+
+/// What sphere `sphere` on period `p` would ring with every other sphere mounted in the draft of
+/// `hall`, in sphere order. A pair rings when its reduced ratio is within the current Limit.
+pub fn period_rings(s: &GameState, hall: usize, sphere: usize, p: f64) -> Vec<Ring> {
+    let lim = limit(s);
+    s.halls[hall]
+        .spheres
+        .iter()
+        .enumerate()
+        .filter(|&(j, o)| j != sphere && o.owned && o.draft_mounted)
+        .filter_map(|(j, o)| {
+            let r = crate::resonance::ratio_key(p, period(&o.draft_gears))?;
+            (r.a <= lim).then(|| Ring {
+                with: j,
+                new: !s.codex.get(&r.key).is_some_and(|c| c.discovered),
+                key: r.key,
+            })
+        })
+        .collect()
+}
+
 pub fn periods_available(s: &GameState, hall: usize) -> usize {
     periods_list(s, hall).len()
 }

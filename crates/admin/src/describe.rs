@@ -5,39 +5,23 @@ use crate::js;
 use brass_game::format::js_to_fixed;
 use serde_json::{Map, Value};
 
-// Display names (src/engine/content/{halls,spheres}.ts).
-const HALLS: [&str; 4] = [
-    "Hall of Brass",
-    "Hall of Glass",
-    "Hall of Jet",
-    "Hall of Gold",
-];
-const SPHERES: [&str; 10] = [
-    "Copper",
-    "Tin",
-    "Iron",
-    "Lead",
-    "Quicksilver",
-    "Silver",
-    "Electrum",
-    "Crystal",
-    "Lodestone",
-    "Meteoric Iron",
-];
+use brass_engine::content::halls::HALLS;
+use brass_engine::content::spheres::SPHERES;
 
 /// `LIST[Number(v)]?.name`.
-fn at<'a>(list: &[&'a str], v: Option<&Value>) -> Option<&'a str> {
+fn at(len: usize, name: impl Fn(usize) -> &'static str, v: Option<&Value>) -> Option<&'static str> {
     let n = js::number(v);
-    (n >= 0.0 && n.fract() == 0.0 && n < list.len() as f64).then(|| list[n as usize])
+    (n >= 0.0 && n.fract() == 0.0 && n < len as f64).then(|| name(n as usize))
 }
 
 fn hall_name(h: Option<&Value>) -> Option<&'static str> {
-    at(&HALLS, h)
+    at(HALLS.len(), |i| HALLS[i].name, h)
 }
 
 fn sphere(h: Option<&Value>, i: Option<&Value>) -> String {
     let hall = hall_name(h).map_or_else(|| format!("Hall {}", js::str(h)), str::to_string);
-    let sp = at(&SPHERES, i).map_or_else(|| format!("sphere {}", js::str(i)), str::to_string);
+    let sp = at(SPHERES.len(), |k| SPHERES[k].name, i)
+        .map_or_else(|| format!("sphere {}", js::str(i)), str::to_string);
     format!("{hall} {sp}")
 }
 

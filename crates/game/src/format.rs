@@ -5,13 +5,7 @@ use brass_engine::decimal::{Decimal, js_number_to_string, js_parse_float, js_pow
 use std::cell::Cell;
 
 /// How large numbers are written (a player setting).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Notation {
-    #[default]
-    Scientific,
-    Engineering,
-    Named,
-}
+pub use brass_engine::state::Notation;
 
 thread_local! {
     static CURRENT: Cell<Notation> = const { Cell::new(Notation::Scientific) };

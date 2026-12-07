@@ -98,3 +98,34 @@ test('worker: the overview sends only the fields the dashboard shows', async ({ 
   expect(JSON.parse(row.last_metric)).toEqual({ play: 61, night: 1, age: 1, codex: 2 });
   await request.delete(`/api/admin/player/${player}`, { headers: auth });
 });
+
+test('admin: leaving a player while their replay is still downloading leaves the dashboard working', async ({ page, context, request }) => {
+  await page.addInitScript(() => localStorage.setItem('brass-heavens/player-name', 'E2E Leaver'));
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Turn the crank' }).click();
+  const sent = page.waitForResponse((r) => r.url().endsWith('/api/ingest') && r.status() === 200);
+  await page.getByRole('button', { name: 'That’s fine' }).click();
+  await sent;
+  const player = await page.evaluate(() => localStorage.getItem('brass-heavens/player'));
+  await page.route('**/api/ingest', (r) => r.abort());
+  await page.close({ runBeforeUnload: true });
+
+  const admin = await context.newPage();
+  const problems: string[] = [];
+  admin.on('pageerror', (e) => problems.push(e.message));
+  admin.on('console', (m) => { if (m.type() === 'error') problems.push(m.text()); });
+  admin.on('response', (r) => { if (r.status() >= 400) problems.push(`${r.status()} ${r.url()}`); });
+  await admin.goto('/admin/');
+  await admin.getByLabel('Admin token').fill(token!);
+  await admin.getByRole('button', { name: 'Open' }).click();
+  // The replay's first snapshot arrives only after the admin has gone back to the list.
+  await admin.route('**/api/admin/snapshot/**', async (r) => { await new Promise((d) => setTimeout(d, 1500)); await r.continue(); });
+  await admin.getByRole('button', { name: /E2E Leaver/ }).first().click();
+  await admin.getByRole('button', { name: /All players/ }).click();
+  await admin.waitForTimeout(2500);
+  await admin.unroute('**/api/admin/snapshot/**');
+  await admin.getByRole('button', { name: /E2E Leaver/ }).first().click();
+  await expect(admin.getByRole('img', { name: /Replay of the orrery/ })).toBeVisible();
+  expect(problems).toEqual([]);
+  await request.post('/api/forget', { data: { player } });
+});

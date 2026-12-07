@@ -72,19 +72,34 @@ fn fmt_log_y(y: f64) -> String {
 #[derive(Clone, Copy)]
 pub struct Saves(StoredValue<HashMap<String, String>>);
 
+impl Default for Saves {
+    fn default() -> Self {
+        Saves::new()
+    }
+}
+
 impl Saves {
+    /// No saves yet, owned by the current reactive owner (the player page).
+    pub fn new() -> Saves {
+        Saves(StoredValue::new(HashMap::new()))
+    }
+
     /// A save already fetched.
+    /// None also once the page is closed: a replay's fetches can finish after the admin has left.
     pub fn cached(self, snap: &str) -> Option<String> {
-        self.0.with_value(|m| m.get(snap).cloned())
+        self.0.try_with_value(|m| m.get(snap).cloned()).flatten()
     }
 
     pub async fn get(self, snap: &str) -> Result<String, ApiError> {
-        if let Some(s) = self.0.with_value(|m| m.get(snap).cloned()) {
+        let Some(have) = self.0.try_with_value(|m| m.get(snap).cloned()) else {
+            return Err(ApiError::Other("The player page was closed.".into()));
+        };
+        if let Some(s) = have {
             return Ok(s);
         }
         let full: crate::api::SnapshotFull =
             client::get(&format!("snapshot/{}", enc(snap))).await?;
-        self.0.update_value(|m| {
+        self.0.try_update_value(|m| {
             m.insert(snap.to_string(), full.save.clone());
         });
         Ok(full.save)
@@ -104,7 +119,7 @@ pub fn open_sandbox(save: &str) {
 pub fn PlayerPage(id: String, on_back: Callback<()>, on_deleted: Callback<()>) -> impl IntoView {
     let data = RwSignal::new(None::<PlayerDetail>);
     let error = RwSignal::new(String::new());
-    let saves = Saves(StoredValue::new(HashMap::new()));
+    let saves = Saves::new();
     {
         let id = id.clone();
         spawn_local(async move {

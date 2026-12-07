@@ -235,7 +235,7 @@ test('playtest: play is never sent while the notice is unanswered, however long'
   await page.route('**/api/ingest', (r) => { sent.push(r.request().postData() ?? ''); return r.fulfill({ status: 200, body: '{"ok":true}' }); });
   await page.goto('/');
   for (let i = 0; i < 5; i++) await page.getByRole('button', { name: 'Turn the crank' }).click();
-  await page.clock.runFor(5 * 60_000);
+  await page.clock.fastForward(5 * 60_000); // jump past the old 2-minute grace; due timers fire once
   await hide(page);
   await page.waitForTimeout(300);
   expect(sent).toHaveLength(0);

@@ -1,7 +1,3 @@
-//! Brass Heavens worker (Rust/WASM port in progress; see docs/superpowers/plans/2026-12-07-rust-port.md).
+//! Brass Heavens playtest API on Cloudflare Workers: the Rust port of `worker/index.ts`.
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn builds() {}
-}
+pub mod js;

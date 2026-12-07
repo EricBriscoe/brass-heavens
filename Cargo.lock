@@ -138,10 +138,13 @@ version = "0.1.0"
 dependencies = [
  "brass-engine",
  "console_error_panic_hook",
+ "js-sys",
  "leptos",
  "libm",
  "serde",
  "serde_json",
+ "wasm-bindgen",
+ "web-sys",
 ]
 
 [[package]]

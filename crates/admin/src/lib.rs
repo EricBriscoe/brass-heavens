@@ -1,7 +1,7 @@
-//! Brass Heavens admin (Rust/WASM port in progress; see docs/superpowers/plans/2026-12-07-rust-port.md).
+//! Brass Heavens playtest review dashboard. Pure parts live here so they test natively.
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn builds() {}
-}
+pub mod api;
+pub mod client;
+pub mod funnel;
+pub mod player;
+pub mod ui;

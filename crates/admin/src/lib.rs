@@ -8,4 +8,5 @@ pub mod describe;
 pub mod funnel;
 pub mod js;
 pub mod player;
+pub mod replay;
 pub mod ui;

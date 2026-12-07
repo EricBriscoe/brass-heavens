@@ -11,6 +11,7 @@
   import { HALLS } from '../../engine/content/halls';
   import { ECON } from '../../engine/content/economy';
   import { announce } from '../ui';
+  import { playtest } from '../playtest.svelte';
 
   let { inTab = false }: { inTab?: boolean } = $props();
   const V = $derived(G.view);
@@ -40,6 +41,7 @@
     suggestion = null;
   }
   function suggest() {
+    playtest.ui('suggest');
     const r = suggestOneChange(G.s, h);
     if (!r) {
       suggestion = 'No single change improves this draft.';
@@ -137,7 +139,7 @@
     <div class="buttons">
       <button onclick={suggest}>Suggest one change</button>
       {#if harmLevel > 0}
-        <button disabled={G.harmonistBusy} onclick={() => G.harmonize(ECON.harmonistBudget[harmLevel], goal, maxCycleMin * 60, false, h)}>
+        <button disabled={G.harmonistBusy} onclick={() => { playtest.ui('harmonist', { goal, maxCycleMin }); G.harmonize(ECON.harmonistBudget[harmLevel], goal, maxCycleMin * 60, false, h); }}>
           {G.harmonistBusy ? 'The Harmonist is thinking…' : 'Ask the Harmonist'}
         </button>
       {/if}

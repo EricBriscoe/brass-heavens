@@ -141,3 +141,22 @@ test('review #1: a stale tab that wakes up does not overwrite the newer save', a
   await a.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await expect(a.getByText('The orrery is running in another tab')).toBeVisible();
 });
+
+test('crank: script-made clicks and a held Enter key do not turn the crank', async ({ page }) => {
+  await page.goto('/');
+  const crank = page.getByRole('button', { name: 'Turn the crank' });
+  await crank.evaluate((el) => { for (let i = 0; i < 50; i++) (el as HTMLButtonElement).click(); });
+  await crank.focus();
+  await page.keyboard.down('Enter'); // one real press
+  for (let i = 0; i < 30; i++) await page.keyboard.down('Enter'); // auto-repeat
+  await page.keyboard.up('Enter');
+  await page.waitForTimeout(300);
+  await expect(page.getByLabel('Lumen', { exact: true })).toHaveText('1');
+});
+
+test('crank: a fast spam of real clicks all counts', async ({ page }) => {
+  await page.goto('/');
+  const crank = page.getByRole('button', { name: 'Turn the crank' });
+  for (let i = 0; i < 24; i++) await crank.click({ delay: 0 });
+  await expect(page.getByLabel('Lumen', { exact: true })).toHaveText('24');
+});

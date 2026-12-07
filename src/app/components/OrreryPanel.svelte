@@ -92,7 +92,10 @@
   </div>
 
   <div class="controls">
-    <button class="crank" class:big={intro} onclick={() => G.crank()} disabled={!intro && V.s.crankLead >= leadMax}
+    <!-- Never disabled: spam presses past the lead free-wheel, and a disabled button would drop keyboard focus mid-spam. -->
+    <button class="crank" class:big={intro} class:ahead={!intro && V.s.crankLead >= leadMax}
+      onclick={(e) => G.crankPress(e)}
+      onkeydown={(e) => { if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault(); }}
       title={V.s.works.mainspring ? 'Turn the machine ahead by one beat (up to 2 seconds ahead of the spring)' : 'Each turn is one beat'}>
       {intro ? 'Turn the crank' : 'Crank'}
     </button>
@@ -118,6 +121,7 @@
   .readout p { margin: 0.1rem 0; }
   .intro { font-family: var(--display); font-size: 1.6rem; color: var(--brass-hi); }
   .controls { position: absolute; right: 1rem; bottom: 0.9rem; display: flex; gap: 0.5rem; }
+  .crank.ahead { opacity: 0.6; }
   .crank.big { font-family: var(--display); font-size: 1.3rem; padding: 0.5rem 1.4rem; border-color: var(--brass); color: var(--light); }
   .halls { position: absolute; right: 1rem; top: 0.7rem; display: flex; gap: 0.3rem; }
   .halls button[aria-selected='true'] { border-color: var(--brass); color: var(--light); }

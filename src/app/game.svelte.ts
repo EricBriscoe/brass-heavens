@@ -1,6 +1,7 @@
 import { newGame, type GameState, type GameEvent } from '../engine/state';
 import { serialize, deserialize, exportString, importString } from '../engine/save';
-import { advanceTime, catchUp, crank, newReport, type AdvanceReport } from '../engine/advance';
+import { advanceTime, catchUp, newReport, type AdvanceReport } from '../engine/advance';
+import { createCrankGovernor } from './crankGovernor';
 import { autoBuy, cometCatch, autoDawnAllowed, autoHarmonistAllowed, autoEngageAllowed } from '../engine/automation';
 import { buildSearchInput, tuningSignature } from '../engine/harmonist';
 import { canDawn, dawnGain } from '../engine/prestige';
@@ -22,6 +23,9 @@ const BACKUP_KEYS = ['brass-heavens/backup-1', 'brass-heavens/backup-2', 'brass-
 const AUTOSAVE_MS = 15000;
 const UI_MS = 100;
 const OFFLINE_GAP_SEC = 60;
+const SANDBOX_KEY = 'brass-heavens/sandbox';
+/** ?sandbox: a copy of a playtest save opened from the admin page. Never saved, never recorded. */
+export const SANDBOX = typeof location !== 'undefined' && new URLSearchParams(location.search).has('sandbox');
 
 export type Almanac = AdvanceReport & { awaySec: number; capped: boolean };
 export interface Toast { id: number; until: number; text: string; kind: 'discover' | 'level' | 'journal' | 'info' | 'vigil' | 'comet' }
@@ -48,6 +52,16 @@ function loadSave(): { s: GameState; recovered: string | null } {
   }
   if (main) localStorage.setItem('brass-heavens/damaged', main);
   return { s: newGame((Math.random() * 2 ** 32) >>> 0), recovered: main ? 'Your save could not be read and no backup worked, so a new orrery was started. The damaged copy was kept aside.' : null };
+}
+
+function loadSandbox(): { s: GameState; recovered: string | null } {
+  try {
+    const s = importString(localStorage.getItem(SANDBOX_KEY) ?? '');
+    s.savedAt = 0;
+    return { s, recovered: null };
+  } catch {
+    return { s: newGame(1), recovered: 'The sandbox save could not be read, so a new orrery was started.' };
+  }
 }
 
 class Game {
@@ -80,13 +94,23 @@ class Game {
   /** Errors are reported here (the playtest recorder). */
   onError: ((e: unknown, where: string) => void) | null = null;
   private errorShown = false;
+  /** Pools crank presses into one command a frame, and turns away scripts and macros. */
+  readonly crankGov = createCrankGovernor({
+    onSlip: (x) => {
+      this.toast('The crank slips: it wants a hand, not a machine. It will catch again in a few seconds.', 'info');
+      this.onFlag?.('crank slip', { cv: +x.cv.toFixed(4), meanMs: Math.round(x.meanMs) });
+    },
+  });
+  /** Suspicious input is reported here (the playtest recorder). */
+  onFlag: ((what: string, data: Record<string, unknown>) => void) | null = null;
+  private untrustedFlagged = false;
   private harmonySig = '';
   private saveCount = 0;
   /** Called once per game frame with the beats that just passed (audio). */
   onFrame: ((b0: number, b1: number, dt: number) => void) | null = null;
 
   constructor() {
-    const { s, recovered } = loadSave();
+    const { s, recovered } = SANDBOX ? loadSandbox() : loadSave();
     this.s = s;
     this.view = { s, n: 0 };
     this.guard.claim();
@@ -104,7 +128,7 @@ class Game {
   }
 
   start(): void {
-    this.lock = createTabLock('brass-heavens', () => {
+    if (!SANDBOX) this.lock = createTabLock('brass-heavens', () => {
       this.save();
       this.otherTab = true;
     });
@@ -115,7 +139,7 @@ class Game {
     this.lastWall = Date.now();
     safeLoop((now) => this.frame(now), undefined, (e) => this.reportError(e, 'frame'));
     const checkStale = () => {
-      if (!this.otherTab && !this.guard.canWrite()) this.goStale();
+      if (!SANDBOX && !this.otherTab && !this.guard.canWrite()) this.goStale();
     };
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) this.save();
@@ -171,10 +195,11 @@ class Game {
     const dt = Math.max(0, (wall - this.lastWall) / 1000);
     this.lastWall = wall;
     this.last = now;
-    if (dt > 5 && !this.guard.canWrite()) {
+    if (dt > 5 && !SANDBOX && !this.guard.canWrite()) {
       this.goStale();
       return;
     }
+    this.flushCrank();
     const b0 = this.s.beat;
     if (dt > OFFLINE_GAP_SEC) this.catchUp(dt);
     else if (dt > 0) advanceTime(this.s, dt, { onSegment: autoBuy });
@@ -274,21 +299,30 @@ class Game {
     if (this.toasts.some((t) => t.until <= now)) this.toasts = this.toasts.filter((t) => t.until > now);
   }
 
-  crank(): void {
-    crank(this.s);
-    this.drain();
-    this.bump();
+  /** A press of the Crank button. Turns are applied at the next frame, as one batched command. */
+  crankPress(e: Event): void {
+    if (this.otherTab) return;
+    if (this.crankGov.press(e.timeStamp || performance.now(), e.isTrusted) === 'ignored' && !this.untrustedFlagged) {
+      this.untrustedFlagged = true;
+      this.onFlag?.('scripted clicks', {});
+    }
+  }
+
+  private flushCrank(): void {
+    const n = this.crankGov.take();
+    if (n) this.do(n === 1 ? { c: 'crank' } : { c: 'crank', n }, 'player', false);
   }
 
   /** Listeners for applied commands (the playtest recorder). */
   onCommand: ((cmd: Command, src: 'player' | 'auto') => void) | null = null;
 
   /** Apply a player command, then refresh the UI. Returns whether it took effect. */
-  do(cmd: Command, src: 'player' | 'auto' = 'player'): boolean {
+  do(cmd: Command, src: 'player' | 'auto' = 'player', refresh = true): boolean {
     const ok = applyCommand(this.s, cmd);
-    if (ok) this.onCommand?.(cmd, src);
+    // A crank at the lead cap does nothing but still counts as a turn, so it is recorded too.
+    if (ok || cmd.c === 'crank') this.onCommand?.(cmd, src);
     this.drain();
-    this.bump();
+    if (refresh) this.bump();
     return ok;
   }
 
@@ -302,7 +336,8 @@ class Game {
   }
 
   save(): void {
-    if (this.otherTab) return;
+    if (this.otherTab || SANDBOX) return;
+    this.flushCrank(); // a press made just before the page closes still counts
     if (!this.guard.canWrite()) {
       this.goStale();
       return;
@@ -340,7 +375,7 @@ class Game {
 
   hardReset(): void {
     this.s = newGame((Math.random() * 2 ** 32) >>> 0);
-    for (const k of [KEY, ...BACKUP_KEYS]) localStorage.removeItem(k);
+    if (!SANDBOX) for (const k of [KEY, ...BACKUP_KEYS]) localStorage.removeItem(k);
     this.save();
     this.bump();
   }

@@ -25,6 +25,8 @@
   import { music } from '../audio/audio';
   import { fmt, fmtLog } from './format';
   import { announce, applySettingsDom } from './ui';
+  import { SANDBOX } from './game.svelte';
+  import { playtest } from './playtest.svelte';
 
   type Tab = 'bench' | 'works' | 'codex' | 'firmament' | 'vigils' | 'halls' | 'journal' | 'stats';
   const V = $derived(G.view);
@@ -77,6 +79,7 @@
       st.settings.muted = !on;
     });
     if (on) music.enable();
+    playtest.ui('sound', { on });
     music.set(G.s.settings.volume, G.s.settings.muted);
   }
 
@@ -145,7 +148,7 @@
   <aside class="side" aria-label="Panels">
     <div class="tabs" role="tablist">
       {#each tabs as t (t.id)}
-        <button role="tab" id="tab-{t.id}" aria-selected={tab === t.id} aria-controls="panel-{t.id}" onclick={() => (tab = t.id)}>
+        <button role="tab" id="tab-{t.id}" aria-selected={tab === t.id} aria-controls="panel-{t.id}" onclick={() => { tab = t.id; playtest.ui('tab', { tab: t.id }); }}>
           {t.label}{#if t.badge && t.badge > 0}<span class="badge">{t.badge}</span>{/if}
         </button>
       {/each}
@@ -164,6 +167,19 @@
   {#if !intro}<Ephemeris />{:else}<div class="eph"></div>{/if}
 </div>
 
+{#if SANDBOX}
+  <div class="sandbox" role="region" aria-label="Sandbox">Sandbox: a copy of a playtest save. Nothing here is saved or recorded.</div>
+{/if}
+<div class="prompts">
+{#if !SANDBOX && !playtest.noticeSeen}
+  <div class="notice" role="region" aria-label="Playtest notice">
+    <p>This is a playtest. The game sends how you play (what you buy, how you tune, and copies of your save) to its maker, to help tune it. Nothing else about you is collected.</p>
+    <div class="row">
+      <button class="primary" onclick={() => playtest.acknowledge(true)}>That’s fine</button>
+      <button onclick={() => playtest.acknowledge(false)}>Don’t send my play</button>
+    </div>
+  </div>
+{/if}
 {#if V.s.works.mainspring && !V.s.settings.soundPrompted}
   <div class="sound" role="region" aria-label="Sound">
     <span>The orrery makes music as it turns. Turn the sound on?</span>
@@ -171,6 +187,7 @@
     <button onclick={() => soundChoice(false)}>Not now</button>
   </div>
 {/if}
+</div>
 
 {#if dawning}<div class="dawn-wash" aria-hidden="true"></div>{/if}
 <Toasts hidden={modalOpen} />
@@ -221,5 +238,10 @@
   @keyframes dawn { 0% { opacity: 0; } 35% { opacity: 1; } 100% { opacity: 0; } }
   @media (prefers-reduced-motion: reduce) { .dawn-wash { display: none; } }
   :global(:root.reduce-motion) .dawn-wash { display: none; }
-  .sound { position: fixed; left: 50%; transform: translateX(-50%); top: 4.2rem; z-index: 15; background: var(--night-2); border: 1px solid var(--brass); padding: 0.6rem 0.8rem; display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; max-width: min(30rem, 92vw); }
+  .prompts { position: fixed; left: 50%; transform: translateX(-50%); top: 4.2rem; z-index: 16; display: flex; flex-direction: column; gap: 0.5rem; width: max-content; max-width: min(34rem, 92vw); }
+  .notice, .sandbox { background: var(--night-2); border: 1px solid var(--brass); padding: 0.6rem 0.8rem; }
+  .sandbox { position: fixed; left: 50%; transform: translateX(-50%); z-index: 16; max-width: min(34rem, 92vw); }
+  .notice p { margin: 0 0 0.5rem; }
+  .sandbox { border-color: var(--verdigris); color: var(--verdigris); top: auto; bottom: 8.5rem; }
+  .sound { background: var(--night-2); border: 1px solid var(--brass); padding: 0.6rem 0.8rem; display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; max-width: min(30rem, 92vw); }
 </style>

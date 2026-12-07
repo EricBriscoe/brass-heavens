@@ -10,8 +10,11 @@ import { buyAxiom, buyHall, buyNode, dawn, precess, startVigil } from './prestig
 import { applyPeriods } from './harmonist';
 import { invalidate } from './cache';
 
+/** Most turns one batched crank command may carry (a frame's worth of very fast presses). */
+export const MAX_CRANK_BATCH = 100;
+
 export type Command =
-  | { c: 'crank' }
+  | { c: 'crank'; n?: number }
   | { c: 'buy'; item: BuyItem }
   | { c: 'buyMax'; item: BuyItem }
   | { c: 'buyAllMass' }
@@ -58,7 +61,10 @@ export function parseCommand(x: unknown): Command | null {
   if (!isObj(x) || typeof x.c !== 'string') return null;
   const h = x.h, i = x.i;
   switch (x.c) {
-    case 'crank': case 'buyAllMass': case 'engage': case 'resetDraft': case 'dawn': case 'precess':
+    case 'crank':
+      if (x.n === undefined) return { c: 'crank' };
+      return isInt(x.n, 1, MAX_CRANK_BATCH) ? { c: 'crank', n: x.n } : null;
+    case 'buyAllMass': case 'engage': case 'resetDraft': case 'dawn': case 'precess':
       return { c: x.c };
     case 'buy': case 'buyMax': {
       const item = parseItem(x.item);
@@ -118,7 +124,8 @@ const ownedSphere = (s: GameState, h: number, i: number) => s.halls[h]?.owned &&
 export function applyCommand(s: GameState, cmd: Command): boolean {
   let ok: boolean;
   switch (cmd.c) {
-    case 'crank': ok = crank(s); break;
+    // Cranking changes no tuning, so it skips the recompile below (level-ups invalidate themselves).
+    case 'crank': return crank(s, Math.min(MAX_CRANK_BATCH, cmd.n ?? 1)) > 0;
     case 'buy': ok = buy(s, cmd.item); break;
     case 'buyMax': ok = buyMax(s, cmd.item) > 0; break;
     case 'buyAllMass': ok = buyAllMass(s) > 0; break;

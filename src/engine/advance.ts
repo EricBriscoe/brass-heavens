@@ -127,19 +127,25 @@ export function advanceBeats(s: GameState, beats: number, comet = false, rep: Ad
   if (s.beat >= WRAP_AT && L.allL !== Infinity) s.beat %= L.allL;
 }
 
-/** One turn of the crank (spec 5.1, amended: after the Mainspring it can only run 2 s ahead). */
-export function crank(s: GameState): boolean {
-  s.stats.crankClicks++;
+/**
+ * n turns of the crank, each one beat (spec 5.1, amended: after the Mainspring it can only run 2 s
+ * ahead of the spring). Every turn is counted; returns how many moved the machine.
+ */
+export function crank(s: GameState, n = 1): number {
+  if (!(n >= 1)) return 0;
+  s.stats.crankClicks += n;
   const t = tempo(s);
+  let beats = n;
   if (t > 0) {
     const maxLead = Math.max(1, Math.ceil(t * ECON.crankLeadSec));
-    if (s.crankLead >= maxLead) return false;
-    s.crankLead++;
+    beats = Math.max(0, Math.min(n, maxLead - s.crankLead));
+    s.crankLead += beats;
   }
+  if (!beats) return 0;
   const inComet = cometsOn(s) && s.cometAt >= 0 && s.clock >= s.cometAt && s.clock < s.cometAt + cometWindowSec(s);
-  advanceBeats(s, 1, inComet);
+  advanceBeats(s, beats, inComet);
   afterSegment(s);
-  return true;
+  return beats;
 }
 
 export interface AdvanceOpts {

@@ -5,6 +5,9 @@
   import { music } from '../../audio/audio';
   import type { Notation } from '../../engine/state';
   import { applySettingsDom } from '../ui';
+  import { playtest } from '../playtest.svelte';
+  import { SANDBOX } from '../game.svelte';
+  let forgetMsg = $state('');
   let { open, onclose }: { open: boolean; onclose: () => void } = $props();
   const V = $derived(G.view);
   let exported = $state('');
@@ -14,6 +17,7 @@
 
   function set<K extends keyof typeof V.s.settings>(k: K, v: (typeof V.s.settings)[K]) {
     G.act((st) => (st.settings[k] = v));
+    playtest.ui('setting', { key: k, value: v });
     if (k === 'notation') setNotation(v as Notation);
     if (k === 'volume' || k === 'muted') {
       if (!G.s.settings.muted) music.enable();
@@ -24,6 +28,7 @@
   const applyDom = () => applySettingsDom(G.s);
   async function doExport() {
     exported = G.exportSave();
+    playtest.ui('export');
     try {
       await navigator.clipboard.writeText(exported);
       importMsg = 'Copied to the clipboard.';
@@ -34,6 +39,7 @@
   function doImport() {
     try {
       G.importSave(importText.trim());
+      playtest.ui('import');
       importMsg = 'Save loaded.';
       importText = '';
       applyDom();
@@ -87,6 +93,18 @@
     {/if}
   </div>
 
+  {#if !SANDBOX}
+    <hr class="rule" />
+    <h3>Playtest</h3>
+    <p class="small dim">While this is on, how you play (what you buy, how you tune, and copies of your save) is sent to the game’s maker to help tune it.</p>
+    <label class="row"><input type="checkbox" checked={playtest.enabled} onchange={() => playtest.setEnabled(!playtest.enabled)} /> Send my play to the maker</label>
+    <label class="row small">Your name for the maker (optional) <input type="text" maxlength="40" style="width:10rem" value={playtest.name} onchange={(e) => playtest.setName((e.target as HTMLInputElement).value)} /></label>
+    <div class="row wrap">
+      <button onclick={async () => { forgetMsg = (await playtest.forget()) ? 'Everything sent so far was deleted, and sending is off.' : 'It could not be deleted right now. Sending is off; try again later.'; }}>Delete what was sent</button>
+    </div>
+    {#if forgetMsg}<p class="small" role="status">{forgetMsg}</p>{/if}
+  {/if}
+
   <hr class="rule" />
   <h3>Your save</h3>
   <p class="small dim">Saved in this browser every 15 seconds. Export a copy to move it or keep it safe.</p>
@@ -105,7 +123,7 @@
   {:else}
     <p class="small warn">This erases the orrery, every star, and every page. Export first if you might want it back.</p>
     <div class="row wrap">
-      <button class="danger" onclick={() => { G.hardReset(); confirmReset = false; applyDom(); onclose(); }}>Erase and start over</button>
+      <button class="danger" onclick={() => { playtest.ui('hard reset'); G.hardReset(); confirmReset = false; applyDom(); onclose(); }}>Erase and start over</button>
       <button onclick={() => (confirmReset = false)}>Keep my game</button>
     </div>
   {/if}

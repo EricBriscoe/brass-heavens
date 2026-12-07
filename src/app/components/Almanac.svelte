@@ -2,7 +2,11 @@
   import Modal from './Modal.svelte';
   import { G } from '../game.svelte';
   import { fmt, fmtLog, fmtTime } from '../format';
+  import { playtest } from '../playtest.svelte';
   const a = $derived(G.almanac);
+  $effect(() => {
+    if (a) playtest.ui('almanac', { away: Math.round(a.awaySec), ran: Math.round(a.seconds), capped: a.capped });
+  });
 </script>
 
 <Modal open={!!a} onclose={() => G.dismissAlmanac()} title="The Almanac" paper>

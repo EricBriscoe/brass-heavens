@@ -7,8 +7,8 @@ export interface Rec {
   k: string;
   /** Wall-clock ms. */
   at: number;
-  /** Total play seconds when recorded. */
-  ps: number;
+  /** Game clock (s.clock, seconds; includes offline catch-up) when recorded: the replay timeline. */
+  gt: number;
   d?: unknown;
 }
 
@@ -27,7 +27,7 @@ export interface RecorderOpts {
 export interface Recorder {
   enabled: boolean;
   readonly queued: number;
-  record(k: string, d: unknown, ps: number): void;
+  record(k: string, d: unknown, gt: number): void;
   flush(): Promise<void>;
   /** Write unsent records to storage (call on page hide). */
   persist(): void;
@@ -75,9 +75,9 @@ export function createRecorder(o: RecorderOpts): Recorder {
     get queued() {
       return queue.length;
     },
-    record(k, d, ps) {
+    record(k, d, gt) {
       if (!enabled) return;
-      push({ i: `${o.meta().session}.${++seq}`, k, at: o.now(), ps: Math.round(ps), d });
+      push({ i: `${o.meta().session}.${++seq}`, k, at: o.now(), gt: Math.round(gt * 10) / 10, d });
     },
     async flush() {
       if (!enabled || sending || !queue.length || o.now() < nextTry) return;
@@ -89,7 +89,7 @@ export function createRecorder(o: RecorderOpts): Recorder {
         const q = queue[taken];
         if (q.n + head > maxBatch) {
           // Too big to ever send: replace it with a note.
-          queue[taken] = { r: { i: q.r.i, k: 'dropped', at: q.r.at, ps: q.r.ps, d: { kind: q.r.k, bytes: q.n } }, n: 100 };
+          queue[taken] = { r: { i: q.r.i, k: 'dropped', at: q.r.at, gt: q.r.gt, d: { kind: q.r.k, bytes: q.n } }, n: 100 };
           continue;
         }
         if (size + q.n > maxBatch) break;

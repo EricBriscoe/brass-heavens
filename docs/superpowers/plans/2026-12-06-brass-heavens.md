@@ -111,3 +111,41 @@ Phone layout, accessibility (live region, text table mirror of canvas), PWA mani
 ### Task 12: Deploy
 
 **Files:** `wrangler.jsonc` (Workers static assets from `dist/`). `npm run build && npx wrangler deploy` to a `workers.dev` URL; verify the live URL loads and saves.
+
+---
+
+## Addendum: playtest analytics and replays (spec section 16)
+
+Global Constraint "no network calls at runtime" is lifted for `/api/*` on the game's own origin. Everything else stands.
+
+### Task 13: Replayable commands
+
+**Files:** `src/engine/commands.ts`; test `tests/commands.test.ts`; UI call sites move from `G.act(closure)` to `G.do(command)`.
+
+**Interfaces — Produces:** `type Command` (discriminated union on `c`: buy, buyMax, setGear, setDraftPeriod, toggleMount, engage, queueEngage, resetDraft, crank, dawn, startVigil, buyNode, precess, buyHall, buyAxiom, applyPeriods, auto, buyAllMass); `applyCommand(s, cmd): boolean`.
+
+- [ ] Tests: applying a recorded command list to a fresh game gives the same state as calling the engine directly; unknown or malformed commands return false and change nothing.
+
+### Task 14: Telemetry client
+
+**Files:** `src/app/telemetry.ts`; test `tests/telemetry.test.ts`.
+
+**Interfaces — Produces:** `createRecorder({send, now, store})` with `record(kind, data)`, `flush()`, `snapshot(reason, save)`; batching ≤ 256 KB, retry with backoff, drop oldest beyond 2 MB queued; `enabled` follows the player's setting.
+
+- [ ] Tests: batches split under the size cap; a failed send is retried and nothing is lost; disabled recorder sends nothing.
+
+### Task 15: Worker API and D1
+
+**Files:** `worker/index.ts`, `worker/schema.ts`, `migrations/0001_init.sql`, `wrangler.jsonc`; test `tests/worker.test.ts` (validation), e2e via `wrangler dev`.
+
+- [ ] Tests: oversize, malformed and wrong-type records are rejected; admin endpoints refuse a missing or wrong token.
+
+### Task 16: Admin dashboard and replay
+
+**Files:** `admin/index.html`, `src/admin/*`; sandbox mode in `src/app/game.svelte.ts` (`?sandbox`).
+
+- [ ] e2e: a played session appears in the admin players list; its replay renders and scrubs; "Open in sandbox" loads the snapshot without saving.
+
+### Task 17: Deploy with analytics
+
+`wrangler d1 create`, `d1 migrations apply --remote`, `secret put ADMIN_TOKEN`, deploy; verify a live session is ingested and visible in the live admin.

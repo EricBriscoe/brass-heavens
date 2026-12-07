@@ -9,5 +9,6 @@ playwright-report/
 .dev.vars
 .playtest-admin-token
 /target
+/crates/worker/build
 /crates/*/dist
 /dist-rust

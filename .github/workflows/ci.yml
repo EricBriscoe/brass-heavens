@@ -23,6 +23,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Clippy for the Worker as it ships (Wasm)
+        run: cargo clippy -p brass-worker --target wasm32-unknown-unknown --all-targets -- -D warnings
       - run: cargo test --workspace
       - name: Install Trunk 0.22.2
         run: |
@@ -75,6 +77,11 @@ jobs:
           mkdir -p "$HOME/.local/bin"
           curl -sSfL https://github.com/trunk-rs/trunk/releases/download/v0.22.2/trunk-x86_64-unknown-linux-gnu.tar.gz | tar -xz -C "$HOME/.local/bin"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Install worker-build
+        run: cargo install worker-build --version ^0.9 --locked
+      # wrangler dev runs this again (wrangler.jsonc's build command), by then with nothing to compile.
+      - name: Build the Rust Worker
+        run: worker-build --release crates/worker
       - name: Build the game, with the Rust dashboard at /admin/
         run: |
           npm run build
@@ -136,6 +143,14 @@ jobs:
           cache: npm
       - if: steps.creds.outputs.ok == 'true'
         run: npm ci
+      # wrangler deploy builds the Rust Worker (crates/worker) with worker-build: see wrangler.jsonc.
+      - if: steps.creds.outputs.ok == 'true'
+        run: rustup toolchain install
+      - if: steps.creds.outputs.ok == 'true'
+        uses: Swatinem/rust-cache@v2
+      - name: Install worker-build
+        if: steps.creds.outputs.ok == 'true'
+        run: cargo install worker-build --version ^0.9 --locked
       - if: steps.creds.outputs.ok == 'true'
         run: npm run build
       - name: Apply database migrations

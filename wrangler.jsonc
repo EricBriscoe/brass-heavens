@@ -1,7 +1,9 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "brass-heavens-dev",
-  "main": "worker/index.ts",
+  // The Worker is Rust (crates/worker), compiled to Wasm by worker-build: `cargo install worker-build --version ^0.9 --locked`.
+  "main": "crates/worker/build/index.js",
+  "build": { "command": "worker-build --release crates/worker", "watch_dir": "crates/worker/src" },
   "compatibility_date": "2026-12-01",
   // The game is static (Vite builds into dist/). Only /api/* runs the Worker: playtest analytics.
   "assets": {

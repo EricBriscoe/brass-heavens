@@ -1,1 +1,92 @@
 /* Side panels: TopBar, Works, Codex, Firmament, Vigils, Halls, Journal, Stats, Settings, Almanac, Ending. */
+/* Each block is a component's scoped Svelte style, every selector prefixed with that component's root class. */
+
+/* TopBar */
+.top.bar { display: flex; align-items: baseline; gap: 1.2rem; padding: 0.5rem 1rem 0.45rem; border-bottom: 1px solid var(--rule); flex-wrap: wrap; }
+.top.bar .lumen { display: flex; align-items: baseline; gap: 0.4rem; }
+.top.bar .amount { font-weight: 500; font-size: 1.9rem; line-height: 1; letter-spacing: 0.01em; }
+.top.bar .unit { font-family: var(--display); color: var(--brass); }
+.top.bar .grow { flex: 1; }
+.top.bar .star { color: var(--light); }
+.top.bar .dawn { align-self: center; }
+.top.bar .gear { align-self: center; border: 0; font-size: 1.2rem; padding: 0.1rem 0.4rem; }
+@media (max-width: 760px) { .top.bar { gap: 0.6rem 1rem; } .top.bar .amount { font-size: 1.6rem; } }
+
+/* Works */
+.works-panel .list { list-style: none; margin: 0; padding: 0; }
+.works-panel .list li { padding: 0.5rem 0; border-bottom: 1px solid var(--rule); }
+.works-panel .list li.mass { padding: 0.35rem 0; }
+.works-panel .mt { margin-top: 1rem; }
+.works-panel div.row { flex-wrap: wrap; }
+.works-panel label.row { align-items: flex-start; }
+.works-panel label.row input { margin-top: 0.3rem; }
+
+/* Codex */
+.codex-panel .grid { list-style: none; padding: 0; margin: 0.6rem 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(6.4rem, 1fr)); gap: 0.4rem; }
+.codex-panel .grid li { border: 1px solid var(--rule); padding: 0.35rem; text-align: center; min-height: 8.4rem; }
+.codex-panel .grid li.unknown { display: grid; place-items: center; border-style: dashed; }
+.codex-panel .q { font-family: var(--display); color: var(--dim); font-size: 1.4rem; }
+.codex-panel svg { width: 3rem; height: 3rem; stroke: var(--brass); stroke-width: 0.5; fill: none; opacity: 0.85; }
+.codex-panel .ratio { color: var(--light); }
+.codex-panel .nm { font-family: var(--display); font-size: 0.9rem; line-height: 1.15; color: var(--brass-hi); }
+.codex-panel .bar { height: 3px; background: var(--rule); margin-top: 0.25rem; }
+.codex-panel .bar span { display: block; height: 100%; background: var(--light); }
+
+/* Firmament */
+.firmament-panel .con { margin-top: 0.7rem; }
+.firmament-panel svg { width: 100%; height: auto; display: block; margin-top: 0.2rem; overflow: visible; }
+.firmament-panel line { stroke: var(--rule); stroke-width: 0.4; }
+.firmament-panel line.on { stroke: var(--brass); }
+.firmament-panel .star { cursor: pointer; outline: none; }
+.firmament-panel .star circle { fill: var(--night); stroke: var(--dim); stroke-width: 0.5; }
+.firmament-panel .star.ready circle { stroke: var(--verdigris); stroke-width: 0.8; }
+.firmament-panel .star.lit circle { fill: var(--light); stroke: var(--brass-hi); }
+.firmament-panel .star.sel circle, .firmament-panel .star:focus-visible circle { stroke: var(--light); stroke-width: 1.1; }
+.firmament-panel .detail { border-top: 1px solid var(--rule); margin-top: 0.8rem; padding-top: 0.6rem; position: sticky; bottom: 0; background: var(--night); }
+
+/* Vigils */
+.vigils-panel .active { border: 1px solid var(--brass); padding: 0.5rem 0.7rem; margin: 0.6rem 0; }
+.vigils-panel .list { list-style: none; margin: 0; padding: 0; }
+.vigils-panel .list li { padding: 0.55rem 0; border-bottom: 1px solid var(--rule); }
+
+/* Halls */
+.halls-panel .list { list-style: none; margin: 0.3rem 0 0; padding: 0; }
+.halls-panel .list li { padding: 0.5rem 0; border-bottom: 1px solid var(--rule); }
+.halls-panel .score { list-style: none; padding: 0; margin: 0.5rem 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(2.6rem, 1fr)); gap: 2px; }
+.halls-panel .score li { font-size: 0.68rem; text-align: center; border: 1px solid var(--rule); color: var(--dim); padding: 0.1rem 0; }
+.halls-panel .score li.on { background: rgba(255, 241, 194, 0.14); color: var(--light); border-color: var(--brass); }
+
+/* Journal */
+.journal-panel .pages { list-style: none; margin: 0.6rem 0 0; padding: 0; }
+.journal-panel .page { background: var(--paper); color: var(--ink); padding: 0.8rem 1rem; margin-bottom: 0.6rem; border: 1px solid var(--ink); }
+.journal-panel .page h3 { color: var(--ink); font-size: 1rem; }
+.journal-panel .text { font-family: var(--display); font-size: 1.08rem; line-height: 1.5; max-width: 34em; }
+.journal-panel .hint { font-size: 0.86rem; color: #5a4c34; border-top: 1px solid rgba(43, 35, 24, 0.25); padding-top: 0.35rem; margin-top: 0.5rem; }
+
+/* Stats */
+.stats-panel table { width: 100%; border-collapse: collapse; }
+.stats-panel th { text-align: left; font-weight: 400; color: var(--dim); padding: 0.3rem 0; border-bottom: 1px solid var(--rule); }
+.stats-panel td { text-align: right; padding: 0.3rem 0; border-bottom: 1px solid var(--rule); }
+.stats-panel .ended { font-family: var(--display); font-size: 1.1rem; }
+
+/* Dialogs: their contents sit in a wrapper that makes no box of its own, to carry the scoping class. */
+.settings-body, .almanac-body, .ending-body { display: contents; }
+
+/* Settings */
+.settings-body .grid { display: grid; grid-template-columns: max-content 1fr; gap: 0.6rem 1rem; align-items: center; margin-top: 0.8rem; }
+.settings-body textarea { width: 100%; margin: 0.4rem 0; font-size: 0.8rem; }
+.settings-body .wrap { flex-wrap: wrap; }
+.settings-body .danger { border-color: var(--warn); color: var(--warn); }
+@media (max-width: 480px) { .settings-body .grid { grid-template-columns: 1fr; } }
+
+/* Almanac */
+.almanac-body table { width: 100%; border-collapse: collapse; margin: 0.6rem 0; }
+.almanac-body th { text-align: left; font-weight: 400; padding: 0.25rem 0; border-bottom: 1px solid rgba(43, 35, 24, 0.25); }
+.almanac-body td { text-align: right; border-bottom: 1px solid rgba(43, 35, 24, 0.25); }
+.almanac-body .ink { color: var(--ink); border-color: var(--ink); }
+.almanac-body .ink:hover { background: rgba(43, 35, 24, 0.08); }
+
+/* Ending */
+.ending-body .text { font-family: var(--display); font-size: 1.3rem; line-height: 1.5; }
+.ending-body .credits { margin-top: 1rem; opacity: 0.75; }
+.ending-body .ink { color: var(--ink); border-color: var(--ink); }

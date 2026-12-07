@@ -2,6 +2,7 @@
 //! TypeScript one byte for byte: camelCase keys in `newGame` order, Decimals as break_infinity
 //! strings, non-finite numbers as `{"$n":"-Infinity"}`.
 
+use crate::content::economy::econ;
 use crate::decimal::Decimal;
 use crate::js::{Json, json_string_tagged, parse_json, revive_numbers};
 use crate::state::{
@@ -349,8 +350,9 @@ fn read_state(
         depth: w.num("depth")?,
         prime3: w.flag("prime3")?,
     };
-    // TypeScript pads gears up to the depth (and would never finish for an endless one).
-    if !(works.depth.abs() <= 1024.0) {
+    // Already checked in `deserialize` (a new game's depth is in range too); kept here because
+    // the gears are padded to this depth below.
+    if !(works.depth >= 1.0 && works.depth < econ().depth_costs.len() as f64) {
         return Err(damaged("works"));
     }
 
@@ -523,6 +525,15 @@ pub fn deserialize(text: &str) -> Result<GameState, SaveError> {
     });
     if !halls_ok {
         return Err(damaged("halls"));
+    }
+    // Gear trains are filled out to the depth, so a crafted depth must not run away (as in
+    // TypeScript, before anything else is read).
+    if let Some(d) = raw.get("works").and_then(|w| w.get("depth")) {
+        let ok = matches!(d, Json::Num(n)
+            if n.fract() == 0.0 && *n >= 1.0 && *n < econ().depth_costs.len() as f64);
+        if !ok {
+            return Err(damaged("works"));
+        }
     }
     let mut m = to_json(&new_game(0.0));
     merge(&mut m, &raw);

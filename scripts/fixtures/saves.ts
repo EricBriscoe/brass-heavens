@@ -117,6 +117,9 @@ function broken(): [string, string][] {
   edit('lumenTotal NaN number', (o) => { o.stats.lumenTotal = { $n: 'NaN' }; });
   edit('gears missing', (o) => { delete o.halls[0].spheres[4].gears; });
   edit('massLevel text', (o) => { o.halls[2].spheres[1].massLevel = '3'; });
+  for (const d of [50, 8, 0, -1, 2.5, '3', null, 1e300]) edit(`depth ${JSON.stringify(d)}`, (o) => { o.works.depth = d; });
+  edit('depth Infinity', (o) => { o.works.depth = { $n: 'Infinity' }; });
+  edit('depth 50 and lumen text', (o) => { o.works.depth = 50; o.lumen = 'lots'; });
   return out;
 }
 

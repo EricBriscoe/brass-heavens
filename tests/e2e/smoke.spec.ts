@@ -195,3 +195,18 @@ test('playtest: after "That\'s fine", play is sent with crank presses batched', 
   expect(cranks.length).toBeLessThan(20);
   expect(recs.some((r) => r.k === 'snap')).toBe(true);
 });
+
+test('workbench: a bought sphere and a changed gear show without reloading', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('/');
+  await page.getByRole('button', { name: 'That’s fine' }).click();
+  await windMainspring(page);
+  await page.getByRole('button', { name: 'Not now' }).click();
+  // Change Copper's period: its gear slot must show the new gear.
+  await page.getByLabel('Copper period').selectOption('2');
+  await expect(page.getByRole('group', { name: 'Copper gears' }).getByRole('button').first()).toHaveText('2');
+  // Buy Tin: its row must appear.
+  await page.clock.runFor(110_000);
+  await page.locator('li', { hasText: 'Tin sphere' }).getByRole('button', { name: 'Buy' }).click();
+  await expect(page.getByLabel('Tin period')).toBeVisible();
+});

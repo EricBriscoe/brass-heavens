@@ -16,7 +16,11 @@
   let { inTab = false }: { inTab?: boolean } = $props();
   const V = $derived(G.view);
   const h = $derived(G.hall);
-  const hall = $derived(V.s.halls[h]);
+  // The engine mutates its state in place and G.view only swaps its wrapper, so rows are copied each
+  // tick: Svelte compares list items by identity and would skip a sphere object that changed inside.
+  const rows = $derived(
+    V.s.halls[h].spheres.map((sp, i) => ({ i, owned: sp.owned, mounted: sp.mounted, draftMounted: sp.draftMounted, gears: [...sp.gears], draftGears: [...sp.draftGears] })),
+  );
   const fog = $derived(V.s.vigil === 'fog');
   const t = $derived(tempo(V.s));
   const draft = $derived(compileHall(V.s, h, true));
@@ -27,7 +31,7 @@
   const primes = $derived(primesFor(V.s, h));
   const periods = $derived(periodsList(V.s, h));
   const harmLevel = $derived(has(V.s, 'a.harm3') ? 3 : has(V.s, 'a.harm2') ? 2 : has(V.s, 'a.harm1') ? 1 : 0);
-  const mounted = $derived(hall.spheres.filter((x) => x.owned && x.draftMounted).length);
+  const mounted = $derived(rows.filter((x) => x.owned && x.draftMounted).length);
   const forfeit = $derived(cur && cur.c.fullL !== Infinity && V.s.beat > 0 ? (V.s.beat % cur.c.fullL) / cur.c.fullL : 0);
   let suggestion = $state<string | null>(null);
   let goal = $state<'income' | 'bright'>('income');
@@ -69,7 +73,8 @@
   <p class="tiny dim">Each slot holds a gear. A sphere's period is the product of its gears. Changes wait here until you engage them.</p>
 
   <ul class="spheres">
-    {#each hall.spheres as sp, i}
+    {#each rows as sp (sp.i)}
+      {@const i = sp.i}
       {#if sp.owned}
         <li class:off={!sp.draftMounted}>
           <div class="spread">

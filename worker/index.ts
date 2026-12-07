@@ -80,6 +80,7 @@ async function admin(url: URL, req: Request, env: Env): Promise<Response> {
           (SELECT COUNT(*) FROM sessions s WHERE s.player_id = p.id) AS sessions,
           (SELECT data FROM events e WHERE e.player_id = p.id AND e.kind = 'metric' ORDER BY e.at DESC LIMIT 1) AS last_metric,
           (SELECT COUNT(*) FROM events e WHERE e.player_id = p.id AND e.kind = 'err') AS errors,
+          (SELECT COUNT(*) FROM events e WHERE e.player_id = p.id AND e.kind = 'flag') AS flags,
           (SELECT COUNT(*) FROM snapshots n WHERE n.player_id = p.id) AS snapshots
          FROM players p ORDER BY p.last_seen DESC`,
       ),

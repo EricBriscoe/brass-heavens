@@ -46,3 +46,33 @@ test('worker: the service worker never caches the API, and the admin page never 
   expect(offline).not.toContain('Playtest review');
   await request.post('/api/forget', { data: { player: id } });
 });
+
+test('admin: a played session is listed, its replay draws and scrubs, and a snapshot opens in the sandbox without saving', async ({ page, context, request }) => {
+  await page.addInitScript(() => localStorage.setItem('brass-heavens/player-name', 'E2E Tester'));
+  await page.goto('/');
+  for (let i = 0; i < 16; i++) await page.getByRole('button', { name: 'Turn the crank' }).click();
+  await page.locator('li', { hasText: 'Mainspring' }).getByRole('button', { name: 'Buy' }).click();
+  const sent = page.waitForResponse((r) => r.url().endsWith('/api/ingest') && r.status() === 200);
+  await page.getByRole('button', { name: 'That’s fine' }).click();
+  await sent;
+  const player = await page.evaluate(() => localStorage.getItem('brass-heavens/player'));
+  await page.close({ runBeforeUnload: true }); // the game saves on the way out and stops
+
+  const admin = await context.newPage();
+  await admin.goto('/admin/');
+  const save = await admin.evaluate(() => localStorage.getItem('brass-heavens/save'));
+  await admin.getByLabel('Admin token').fill(token!);
+  await admin.getByRole('button', { name: 'Open' }).click();
+  await expect(admin.getByRole('heading', { name: 'Milestones' })).toBeVisible();
+  await admin.getByRole('button', { name: /E2E Tester/ }).first().click();
+  await expect(admin.getByRole('img', { name: /Replay of the orrery/ })).toBeVisible();
+  const scrub = admin.getByLabel('Replay position');
+  await scrub.evaluate((el: HTMLInputElement) => { el.value = el.max; el.dispatchEvent(new Event('input', { bubbles: true })); });
+  await expect(admin.getByTestId('replay-readout')).toContainText('Mainspring wound');
+  const [sandbox] = await Promise.all([context.waitForEvent('page'), admin.getByRole('button', { name: 'Open in sandbox' }).first().click()]);
+  await expect(sandbox.getByRole('region', { name: 'Sandbox' })).toBeVisible();
+  await sandbox.getByRole('button', { name: 'Crank' }).click();
+  await sandbox.close();
+  expect(await admin.evaluate(() => localStorage.getItem('brass-heavens/save'))).toBe(save);
+  await request.post('/api/forget', { data: { player } });
+});

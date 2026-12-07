@@ -11,6 +11,7 @@ import { invalidate } from '../engine/cache';
 import { createTabLock, type TabLock } from './tablock';
 import { createSaveGuard } from './saveguard';
 import { safeLoop } from './safeloop';
+import { SANDBOX_KEY } from './sandboxKey';
 import { applyCommand, type Command } from '../engine/commands';
 import { searchInWorker } from './harmonistClient';
 import { setNotation } from './format';
@@ -23,7 +24,6 @@ const BACKUP_KEYS = ['brass-heavens/backup-1', 'brass-heavens/backup-2', 'brass-
 const AUTOSAVE_MS = 15000;
 const UI_MS = 100;
 const OFFLINE_GAP_SEC = 60;
-const SANDBOX_KEY = 'brass-heavens/sandbox';
 /** ?sandbox: a copy of a playtest save opened from the admin page. Never saved, never recorded. */
 export const SANDBOX = typeof location !== 'undefined' && new URLSearchParams(location.search).has('sandbox');
 

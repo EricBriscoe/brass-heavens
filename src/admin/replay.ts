@@ -58,6 +58,14 @@ export function buildTimeline(snaps: SnapRow[], events: EventRow[]): Timeline {
   return { segments, end: start };
 }
 
+/** Where a record (wall time `at`, game clock `gt`) sits on the replay axis. */
+export function posOf(tl: Timeline, at: number, gt: number): number {
+  let seg: Segment | null = null;
+  for (const s of tl.segments) if (s.snap.at <= at) seg = s;
+  if (!seg) return 0;
+  return seg.start + Math.max(0, Math.min(seg.span, gt - seg.snap.gt));
+}
+
 export class Replayer {
   state: GameState | null = null;
   pos = 0;

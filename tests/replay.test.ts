@@ -103,3 +103,24 @@ describe('milestone funnel', () => {
     expect(rows.find((r) => r.id === 'ended')!.reached).toBe(0);
   });
 });
+
+describe('replay positions', () => {
+  it('places a logged record on the replay axis by the stretch it belongs to', async () => {
+    const { posOf } = await import('../src/admin/replay');
+    const tl = buildTimeline(
+      [
+        { id: 's1', at: 10, gt: 0, reason: 'session start' },
+        { id: 's2', at: 20, gt: 300, reason: 'periodic' },
+        { id: 's3', at: 30, gt: 0, reason: 'state replaced' },
+      ],
+      [
+        { id: 'u', session_id: 'x', kind: 'ui', at: 25, gt: 310, data: '{}' },
+        { id: 'a', session_id: 'x', kind: 'act', at: 40, gt: 30, data: '{"c":"engage"}' },
+      ],
+    );
+    expect(posOf(tl, 15, 120)).toBe(120);
+    expect(posOf(tl, 25, 310)).toBe(310);
+    expect(posOf(tl, 40, 30)).toBe(340);
+    expect(posOf(tl, 5, 0)).toBe(0); // before the first snapshot: the start
+  });
+});

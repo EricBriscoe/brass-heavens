@@ -228,3 +228,46 @@ test('sandbox: opening a sandbox leaves the player’s own unsent play in place'
   const held = await sandbox.evaluate(() => JSON.parse(localStorage.getItem('brass-heavens/telemetry-queue') ?? '[]').length);
   expect(held).toBeGreaterThan(0);
 });
+
+test('playtest: play is never sent while the notice is unanswered, however long', async ({ page }) => {
+  const sent: string[] = [];
+  await page.clock.install();
+  await page.route('**/api/ingest', (r) => { sent.push(r.request().postData() ?? ''); return r.fulfill({ status: 200, body: '{"ok":true}' }); });
+  await page.goto('/');
+  for (let i = 0; i < 5; i++) await page.getByRole('button', { name: 'Turn the crank' }).click();
+  await page.clock.runFor(5 * 60_000);
+  await hide(page);
+  await page.waitForTimeout(300);
+  expect(sent).toHaveLength(0);
+});
+
+test('playtest: "Don\'t send my play" asks the server to delete anything sent before', async ({ page }) => {
+  const forgets: string[] = [];
+  await page.route('**/api/forget', (r) => { forgets.push(r.request().postData() ?? ''); return r.fulfill({ status: 200, body: '{"ok":true}' }); });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Don’t send my play' }).click();
+  await expect.poll(() => forgets.length).toBe(1);
+});
+
+test('playtest: turning sending off in one tab stops every tab', async ({ context }) => {
+  const a = await context.newPage();
+  await a.route('**/api/ingest', (r) => r.fulfill({ status: 200, body: '{"ok":true}' }));
+  await a.goto('/');
+  await a.getByRole('button', { name: 'That’s fine' }).click();
+  const b = await context.newPage();
+  const fromB: string[] = [];
+  await b.route('**/api/ingest', (r) => { fromB.push(r.request().postData() ?? ''); return r.fulfill({ status: 200, body: '{"ok":true}' }); });
+  await b.goto('/');
+  await expect(b.getByText('The orrery is running in another tab')).toBeVisible();
+  await b.getByRole('button', { name: 'Play here instead' }).click();
+  await b.getByRole('button', { name: 'Settings' }).click();
+  await b.getByLabel('Send my play to the maker').uncheck();
+  await b.getByRole('button', { name: 'Close' }).click();
+  // Tab A never heard about the change directly; it must not send anything more.
+  const fromA: string[] = [];
+  await a.unroute('**/api/ingest');
+  await a.route('**/api/ingest', (r) => { fromA.push(r.request().postData() ?? ''); return r.fulfill({ status: 200, body: '{"ok":true}' }); });
+  await hide(a);
+  await a.waitForTimeout(500);
+  expect(fromA).toHaveLength(0);
+});

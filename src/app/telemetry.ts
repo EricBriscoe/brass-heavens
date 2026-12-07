@@ -29,9 +29,14 @@ export interface Recorder {
   readonly queued: number;
   record(k: string, d: unknown, gt: number): void;
   flush(): Promise<void>;
+  /** Resolves once no send is in flight (so a delete can follow the last upload). */
+  settled(): Promise<void>;
   /** Write unsent records to storage (call on page hide). */
   persist(): void;
 }
+
+/** The server takes at most this many records per batch (worker/schema.ts MAX_RECS). */
+export const MAX_BATCH_RECS = 500;
 
 const enc = new TextEncoder();
 const bytes = (x: unknown) => enc.encode(JSON.stringify(x)).length;
@@ -43,6 +48,7 @@ export function createRecorder(o: RecorderOpts): Recorder {
   let queueBytes = 0;
   let enabled = true;
   let sending = false;
+  let inflight: Promise<unknown> = Promise.resolve();
   let fails = 0;
   let nextTry = 0;
   let seq = 0;
@@ -92,7 +98,7 @@ export function createRecorder(o: RecorderOpts): Recorder {
           queue[taken] = { r: { i: q.r.i, k: 'dropped', at: q.r.at, gt: q.r.gt, d: { kind: q.r.k, bytes: q.n } }, n: 100 };
           continue;
         }
-        if (size + q.n > maxBatch) break;
+        if (size + q.n > maxBatch || batch.length >= MAX_BATCH_RECS) break;
         batch.push(q.r);
         size += q.n;
         taken++;
@@ -101,7 +107,9 @@ export function createRecorder(o: RecorderOpts): Recorder {
       sending = true;
       let ok = false;
       try {
-        ok = await o.send(JSON.stringify({ v: 1, ...o.meta(), recs: batch }));
+        const p = o.send(JSON.stringify({ v: 1, ...o.meta(), recs: batch }));
+        inflight = p.catch(() => {});
+        ok = await p;
       } catch {
         ok = false;
       }
@@ -115,6 +123,9 @@ export function createRecorder(o: RecorderOpts): Recorder {
         fails++;
         nextTry = o.now() + Math.min(60_000, 2000 * 2 ** (fails - 1));
       }
+    },
+    settled() {
+      return inflight.then(() => {});
     },
     persist() {
       if (!enabled) return;

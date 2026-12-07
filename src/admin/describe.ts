@@ -17,7 +17,9 @@ const item = (x: unknown): string => {
 export function describe(kind: string, data: string | null): string {
   let d: D = {};
   try {
-    d = data ? JSON.parse(data) : {};
+    const parsed: unknown = data ? JSON.parse(data) : {};
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return data ?? '';
+    d = parsed as D;
   } catch {
     return data ?? '';
   }
@@ -32,7 +34,7 @@ export function describe(kind: string, data: string | null): string {
         case 'setGear': return `${sphere(d.h, d.i)}: gear slot ${Number(d.slot) + 1} → ${d.p}`;
         case 'setDraftPeriod': return `${sphere(d.h, d.i)}: period → ${d.p}`;
         case 'toggleMount': return `${sphere(d.h, d.i)}: mounted/unmounted`;
-        case 'applyPeriods': return `Harmonist tuning for ${HALLS[Number(d.h)]?.name ?? 'a Hall'}: ${(d.periods as number[] | undefined)?.join(', ')}${auto}`;
+        case 'applyPeriods': return `Harmonist tuning for ${HALLS[Number(d.h)]?.name ?? 'a Hall'}: ${(Array.isArray(d.periods) ? d.periods.join(', ') : '')}${auto}`;
         case 'engage': return `Engaged the tuning${auto}`;
         case 'queueEngage': return `${d.on ? 'Queued' : 'Cancelled'} engage at next Grand Conjunction${auto}`;
         case 'resetDraft': return 'Discarded the draft';

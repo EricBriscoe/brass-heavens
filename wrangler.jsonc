@@ -15,7 +15,8 @@
   ],
   "ratelimits": [
     { "name": "INGEST_LIMIT", "namespace_id": "4101", "simple": { "limit": 60, "period": 60 } },
-    { "name": "ADMIN_LIMIT", "namespace_id": "4102", "simple": { "limit": 120, "period": 60 } }
+    { "name": "ADMIN_LIMIT", "namespace_id": "4102", "simple": { "limit": 120, "period": 60 } },
+    { "name": "INGEST_IP_LIMIT", "namespace_id": "4103", "simple": { "limit": 120, "period": 60 } }
   ],
-  "observability": { "enabled": true }
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } }
 }

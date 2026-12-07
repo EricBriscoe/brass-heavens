@@ -36,3 +36,16 @@ describe('saves', () => {
     expect(() => deserialize(JSON.stringify(raw))).toThrow(/newer/);
   });
 });
+
+describe('damaged or crafted saves (security review)', () => {
+  const withDepth = (depth: unknown) => {
+    const raw = JSON.parse(serialize(newGame(1)));
+    raw.works.depth = depth;
+    return JSON.stringify(raw).replace('"depth":"INF"', '"depth":{"$n":"Infinity"}');
+  };
+  it('rejects a gear-train depth outside the game', () => {
+    expect(() => deserialize(withDepth(50))).toThrow('Save is damaged');
+    expect(() => deserialize(withDepth('INF'))).toThrow('Save is damaged');
+    expect(() => deserialize(withDepth(2.5))).toThrow('Save is damaged');
+  });
+});

@@ -5,6 +5,7 @@
 use crate::content::economy::econ;
 use crate::decimal::Decimal;
 use crate::js::{Json, json_string_tagged, parse_json, revive_numbers};
+use crate::lz::decompress_from_base64;
 use crate::state::{
     AutoSettings, GameState, HallState, HarmonistGoal, Notation, Record, ReducedMotion, ResState,
     SAVE_VERSION, Settings, SphereSlot, Star, Stats, Works, new_game,
@@ -593,12 +594,20 @@ fn js_trim(s: &str) -> &str {
     s.trim_matches(|c: char| (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}')
 }
 
+/// Longest save text an export string may expand to, in UTF-16 code units (4 Mi: a full sky of
+/// 1,500 stars is about 0.25 Mi). Longer is refused as damaged.
+pub const MAX_SAVE_UNITS: usize = 1 << 22;
+
 pub fn import_string(text: &str) -> Result<GameState, SaveError> {
     let t = js_trim(text);
     let Some(body) = t.strip_prefix(PREFIX) else {
         return Err(SaveError("That is not a Brass Heavens save string.".into()));
     };
-    let json = lz_str::decompress_from_base64(body)
+    // lz-string has no limit on the output; ours stops at MAX_SAVE_UNITS. Where lz-string throws
+    // (a TypeError on some corrupt bodies), this is also "damaged".
+    let json = decompress_from_base64(body, MAX_SAVE_UNITS)
+        .ok()
+        .flatten()
         .and_then(|w| String::from_utf16(&w).ok())
         .filter(|j| !j.is_empty())
         .ok_or_else(|| SaveError("That save string is damaged.".into()))?;

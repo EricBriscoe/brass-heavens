@@ -188,6 +188,7 @@
 //! | `content/axioms.ts` (lookup by id) | — | [`content::axioms::axiom_by_id`] |
 //! | `break_infinity.js` `Decimal` | — | [`decimal::Decimal`] (+ [`decimal::js_round`], [`decimal::js_pow`], [`decimal::js_number_to_string`], [`decimal::js_to_fixed`], [`decimal::js_to_exponential`], [`decimal::js_parse_float`]) |
 //! | `Math.*`, `Number(string)`, `Math.imul`, `\|0`, `>>>0` | — | [`jsmath::log`], [`jsmath::log10`], [`jsmath::pow`], [`jsmath::max`], [`jsmath::min`], [`jsmath::max_of`], [`jsmath::min_of`], [`jsmath::string_to_number`], [`jsmath::imul`], [`jsmath::to_int32`], [`jsmath::to_uint32`] |
+//! | `lz-string` `decompressFromBase64` (in `save.ts`) | — | [`lz::decompress_from_base64`] (with an output limit, [`save::MAX_SAVE_UNITS`]); compression uses the `lz-str` crate |
 //! | `JSON.parse` / `JSON.stringify` (with the save reviver/replacer) | — | [`js::Json`], [`js::parse_json`], [`js::json_string`], [`js::json_string_tagged`], [`js::revive_numbers`] |
 //! | `sim/bot.ts` | — | `src/bin/bot.rs` (`cargo run -p brass-engine --release --bin bot`) |
 
@@ -209,6 +210,7 @@ pub mod journal_hooks;
 pub mod js;
 pub mod jsmath;
 pub mod live;
+pub mod lz;
 pub mod math;
 pub mod milestones;
 pub mod prestige;

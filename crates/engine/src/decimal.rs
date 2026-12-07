@@ -90,6 +90,83 @@ pub fn js_number_to_string(x: f64) -> String {
 }
 
 /// JavaScript's `parseFloat`: the longest numeric prefix after leading white space, or NaN.
+/// Add one to a string of decimal digits (carrying; may grow by a digit).
+fn increment_digits(d: &mut Vec<u8>) {
+    for i in (0..d.len()).rev() {
+        if d[i] == b'9' {
+            d[i] = b'0';
+        } else {
+            d[i] += 1;
+            return;
+        }
+    }
+    d.insert(0, b'1');
+}
+
+/// `Number.prototype.toFixed(digits)`: rounds the exact binary value, ties away from zero.
+pub fn js_to_fixed(x: f64, digits: usize) -> String {
+    if !x.is_finite() || x.abs() >= 1e21 {
+        return js_number_to_string(x);
+    }
+    let neg = x < 0.0;
+    // Every double has a finite decimal expansion of at most 1074 fractional digits.
+    let exact = format!("{:.1100}", x.abs());
+    let (int_part, frac_part) = exact.split_once('.').expect("fractional digits");
+    let mut d: Vec<u8> = int_part
+        .bytes()
+        .chain(frac_part.bytes().take(digits))
+        .collect();
+    if frac_part.as_bytes()[digits] >= b'5' {
+        increment_digits(&mut d);
+    }
+    let body = String::from_utf8(d).expect("ascii");
+    let out = if digits == 0 {
+        body
+    } else {
+        let (i, f) = body.split_at(body.len() - digits);
+        format!("{i}.{f}")
+    };
+    if neg { format!("-{out}") } else { out }
+}
+
+/// `Number.prototype.toExponential(digits)`: rounds the exact binary value, ties away from zero.
+pub fn js_to_exponential(x: f64, digits: usize) -> String {
+    if !x.is_finite() {
+        return js_number_to_string(x);
+    }
+    let sign = if x < 0.0 { "-" } else { "" };
+    let (mut d, e): (Vec<u8>, i64) = if x == 0.0 {
+        (vec![b'0'; digits + 1], 0)
+    } else {
+        // A double has at most 767 significant decimal digits.
+        let exact = format!("{:.800e}", x.abs());
+        let (mant, exp) = exact.split_once('e').expect("exponent");
+        let all: Vec<u8> = mant.bytes().filter(|c| *c != b'.').collect();
+        let mut d = all[..=digits].to_vec();
+        let mut e: i64 = exp.parse().expect("exponent");
+        if all[digits + 1] >= b'5' {
+            increment_digits(&mut d);
+            if d.len() > digits + 1 {
+                d.pop();
+                e += 1;
+            }
+        }
+        (d, e)
+    };
+    let mut out = String::from(sign);
+    out.push(d.remove(0) as char);
+    if digits > 0 {
+        out.push('.');
+        out.push_str(std::str::from_utf8(&d).expect("ascii"));
+    }
+    out.push_str(&if e < 0 {
+        format!("e-{}", -e)
+    } else {
+        format!("e+{e}")
+    });
+    out
+}
+
 pub fn js_parse_float(s: &str) -> f64 {
     let t = s.trim_start_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
     let b = t.as_bytes();
@@ -309,6 +386,41 @@ impl Decimal {
 
     fn abs_log10(self) -> f64 {
         self.e + crate::jsmath::log10(self.m.abs())
+    }
+
+    /// `decimal.toExponential(places)`.
+    pub fn to_exponential(self, places: usize) -> String {
+        if self.is_nan() {
+            return "NaN".into();
+        }
+        if self.e >= EXP_LIMIT {
+            return if self.m > 0.0 {
+                "Infinity"
+            } else {
+                "-Infinity"
+            }
+            .into();
+        }
+        if self.e <= -EXP_LIMIT || self.m == 0.0 {
+            let zeros = if places > 0 {
+                format!(".{}", "0".repeat(places))
+            } else {
+                String::new()
+            };
+            return format!("0{zeros}e+0");
+        }
+        if self.e > NUMBER_EXP_MIN && self.e < NUMBER_EXP_MAX {
+            return js_to_exponential(self.to_number(), places);
+        }
+        let r = places as f64 + 1.0;
+        let i = crate::jsmath::max(1.0, crate::jsmath::log10(self.m.abs()).ceil());
+        let v = js_round(self.m * js_pow(10.0, r - i)) * js_pow(10.0, i - r);
+        let sign = if self.e >= 0.0 { "+" } else { "" };
+        format!(
+            "{}e{sign}{}",
+            js_to_fixed(v, crate::jsmath::max(r - i, 0.0) as usize),
+            js_number_to_string(self.e)
+        )
     }
 
     /// `Decimal.pow10(x)`.

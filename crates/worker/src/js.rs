@@ -62,9 +62,11 @@ impl fmt::Display for Throw {
     }
 }
 
-/// How deep `Array.prototype.join` (behind `String(array)` and `Number(array)`) recurses in V8
-/// before it throws `RangeError`.
-pub const JOIN_DEPTH_LIMIT: usize = 4400;
+/// How deep `Array.prototype.join` (behind `String(array)` and `Number(array)`) recursed before V8
+/// ran out of stack and threw `RangeError`, in the TypeScript Worker under workerd 2026-12-01: 4040
+/// nested arrays in a snapshot's `reason` or `night` were stored, 4041 answered 500. The exact depth
+/// depends on V8's stack size, so this matches that runtime rather than every one.
+pub const JOIN_DEPTH_LIMIT: usize = 4040;
 
 /// JavaScript's WhiteSpace and LineTerminator code points, as `trim()` and `Number()` strip them.
 fn is_js_space(u: u16) -> bool {

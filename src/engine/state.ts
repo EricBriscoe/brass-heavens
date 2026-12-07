@@ -113,7 +113,11 @@ export interface GameState {
   precessions: number;
 
   auto: AutoSettings;
+  /** Index of the next comet and the clock time its window opens (-1 = not scheduled). */
   cometIndex: number;
+  cometAt: number;
+  /** A Grand Conjunction has landed in the current comet window. */
+  cometHit: boolean;
 
   journal: Record<string, number>;
   journalSeen: number;
@@ -174,6 +178,8 @@ export function newGame(seed: number): GameState {
     precessions: 0,
     auto: { mass: true, works: true, harmonist: false, harmonistGoal: 'income', cometCatch: true, dawn: false, dawnMinStarlight: 10 },
     cometIndex: 0,
+    cometAt: -1,
+    cometHit: false,
     journal: {},
     journalSeen: 0,
     flags: {},

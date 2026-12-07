@@ -14,6 +14,13 @@ export interface OrreryInput {
   jetOnly?: boolean;
   /** Multiplier on conjunctions inside a comet window. */
   cometMult?: number;
+  /** Overtones: each repeat of a resonance in one chord adds 10% of its strength, up to +100%. */
+  overtones?: boolean;
+}
+
+/** log10 of a resonance's factor when c pairs in the chord hold it. */
+function resLog(st: number, c: number, overtones: boolean): number {
+  return Math.log10(1 + st * (overtones ? 1 + 0.1 * Math.min(10, c - 1) : 1));
 }
 
 export interface ResonantPair { i: number; j: number; key: string; lcm: number }
@@ -59,14 +66,17 @@ export function compileOrrery(inp: OrreryInput): Compiled {
   // Resonance bit per pair.
   const pairIdx: Int32Array = new Int32Array(n * n).fill(-1);
   const pairs: ResonantPair[] = [];
+  const resStrength = new Float64Array(80);
   const logRes = new Float64Array(80);
+  const ot = !!inp.overtones;
   for (let i = 0; i < n; i++)
     for (let j = 0; j < i; j++) {
       const r = ratioKey(ps[i], ps[j]);
       if (!r || r.a > inp.limit) continue;
       const def = RES_BY_KEY.get(r.key)!;
       pairIdx[i * n + j] = pairIdx[j * n + i] = def.index;
-      logRes[def.index] = Math.log10(1 + inp.strength(r.key));
+      resStrength[def.index] = inp.strength(r.key);
+      logRes[def.index] = Math.log10(1 + resStrength[def.index]);
       pairs.push({ i: j, j: i, key: r.key, lcm: lcmSafe(ps[i], ps[j]) });
     }
 
@@ -75,6 +85,7 @@ export function compileOrrery(inp: OrreryInput): Compiled {
   const logMult = new Float64Array(size);
   const bits = new Uint32Array(size * WORDS);
   const logF = new Float64Array(size).fill(-Infinity);
+  const counts = ot ? new Uint8Array(size * 80) : null;
   L[0] = 1;
   for (let S = 1; S < size; S++) {
     const h = 31 - Math.clz32(S);
@@ -83,6 +94,7 @@ export function compileOrrery(inp: OrreryInput): Compiled {
     sumRel[S] = sumRel[P] + rel[h];
     for (let w = 0; w < WORDS; w++) bits[S * WORDS + w] = bits[P * WORDS + w];
     let lm = logMult[P];
+    if (counts) counts.copyWithin(S * 80, P * 80, P * 80 + 80);
     for (let j = 0; j < h; j++) {
       if (!(P & (1 << j))) continue;
       const idx = pairIdx[h * n + j];
@@ -91,7 +103,11 @@ export function compileOrrery(inp: OrreryInput): Compiled {
       if (!(bits[S * WORDS + w] & b)) {
         bits[S * WORDS + w] |= b;
         lm += logRes[idx];
+      } else if (counts) {
+        const c = counts[S * 80 + idx];
+        lm += resLog(resStrength[idx], c + 1, true) - resLog(resStrength[idx], c, true);
       }
+      if (counts) counts[S * 80 + idx]++;
     }
     logMult[S] = lm;
     if (!inp.jetOnly || S === size - 1) logF[S] = inp.logG + ref + Math.log10(sumRel[S]) + lm;
@@ -158,4 +174,23 @@ export function avgPerBeat(c: Compiled): number {
   let sum = 0;
   for (let T = 1; T < c.gRel.length; T++) if (c.L[T] !== Infinity) sum += c.gRel[T] / c.L[T];
   return sum > 0 ? c.K + Math.log10(sum) : -Infinity;
+}
+
+/** The single chord of every sphere sounding together (used for Syzygies). */
+export function chordValue(inp: Omit<OrreryInput, 'jetOnly' | 'cometMult'>): { log: number; keys: string[] } {
+  const ps = inp.periods;
+  if (!ps.length) return { log: -Infinity, keys: [] };
+  const lmp = ps.map((p, i) => inp.logMasses[i] + Math.log10(p));
+  const ref = Math.max(...lmp);
+  let sum = 0;
+  for (const x of lmp) sum += 10 ** (x - ref);
+  const count = new Map<string, number>();
+  for (let i = 0; i < ps.length; i++)
+    for (let j = 0; j < i; j++) {
+      const r = ratioKey(ps[i], ps[j]);
+      if (r && r.a <= inp.limit) count.set(r.key, (count.get(r.key) ?? 0) + 1);
+    }
+  let lm = 0;
+  for (const [k, c] of count) lm += resLog(inp.strength(k), c, !!inp.overtones);
+  return { log: inp.logG + ref + Math.log10(sum) + lm, keys: [...count.keys()] };
 }

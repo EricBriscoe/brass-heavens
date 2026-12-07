@@ -671,6 +671,75 @@ pub fn string_to_number(s: &JsStr) -> f64 {
     a.parse().unwrap_or(f64::NAN)
 }
 
+/// The significant digits of a positive double's exact decimal value, when there are few enough
+/// (at most 18 matter) that it can sit exactly halfway between two shortest outputs.
+fn exact_digits(x: f64) -> Option<String> {
+    let bits = x.to_bits();
+    let biased = ((bits >> 52) & 0x7ff) as i32;
+    let fraction = bits & ((1u64 << 52) - 1);
+    let (mut m, mut e) = if biased == 0 {
+        (fraction, -1074)
+    } else {
+        (fraction | 1 << 52, biased - 1075)
+    };
+    if m == 0 {
+        return None;
+    }
+    let zeros = m.trailing_zeros();
+    m >>= zeros;
+    e += zeros as i32;
+    // x = m·2^e with m odd: m·2^e (e ≥ 0) or m·5^-e (e < 0) holds its digits, with no trailing
+    // zeros. Past these bounds there are more than 18 of them.
+    let v = match e {
+        0..=74 => u128::from(m) << e,
+        -27..=-1 => u128::from(m) * 5u128.pow(e.unsigned_abs()),
+        _ => return None,
+    };
+    Some(v.to_string())
+}
+
+/// `"129"` → `"130"`, or `None` when the carry adds a digit.
+fn increment(digits: &str) -> Option<String> {
+    let mut d = digits.as_bytes().to_vec();
+    for i in (0..d.len()).rev() {
+        if d[i] < b'9' {
+            d[i] += 1;
+            return String::from_utf8(d).ok();
+        }
+        d[i] = b'0';
+    }
+    None
+}
+
+/// ECMAScript's digits s and exponent n for x > 0 (x = 0.s × 10^n): the fewest digits that read back
+/// as x, the closest to x among those, and on an exact tie the even one. Rust's shortest output is
+/// the same, except that it breaks exact ties upward (94253725651651.625 → …63, where V8 has …62).
+fn shortest_digits(x: f64) -> (String, i32) {
+    let sci = format!("{x:e}");
+    let (mantissa, exp) = sci.split_once('e').unwrap_or((&sci, "0"));
+    let digits: String = mantissa.chars().filter(|c| *c != '.').collect();
+    let n = exp.parse::<i32>().unwrap_or(0) + 1;
+    if let Some(exact) = exact_digits(x)
+        && exact.len() == digits.len() + 1
+        && exact.ends_with('5')
+    {
+        let low = exact[..digits.len()].to_string();
+        let even = if low.ends_with(['0', '2', '4', '6', '8']) {
+            Some(low)
+        } else {
+            increment(&low)
+        };
+        if let Some(even) = even
+            && even != digits
+            && !even.ends_with('0')
+            && format!("0.{even}e{n}").parse::<f64>() == Ok(x)
+        {
+            return (even, n);
+        }
+    }
+    (digits, n)
+}
+
 /// `String(x)` for a number.
 pub fn number_to_string(x: f64) -> String {
     if x.is_nan() {
@@ -688,12 +757,8 @@ pub fn number_to_string(x: f64) -> String {
         out.push_str("Infinity");
         return out;
     }
-    // Rust prints the shortest round-tripping digits, as ECMAScript requires: "d.ddde±x".
-    let sci = format!("{x:e}");
-    let (mantissa, exp) = sci.split_once('e').unwrap_or((&sci, "0"));
-    let digits: String = mantissa.chars().filter(|c| *c != '.').collect();
+    let (digits, n) = shortest_digits(x);
     let k = digits.len() as i32;
-    let n = exp.parse::<i32>().unwrap_or(0) + 1;
     if k <= n && n <= 21 {
         out.push_str(&digits);
         out.extend(std::iter::repeat_n('0', (n - k) as usize));
@@ -924,6 +989,10 @@ mod tests {
             (f64::INFINITY, "Infinity"),
             (f64::NEG_INFINITY, "-Infinity"),
             (123.456, "123.456"),
+            // Exact ties between two shortest outputs go to the even digit.
+            (754029805213213.0 / 8.0, "94253725651651.62"),
+            (64354490594277.0 / 32.0, "2011077831071.1562"),
+            (39405387734987.0 / 32.0, "1231418366718.3438"),
         ];
         for &(x, want) in cases {
             assert_eq!(number_to_string(x), want, "{x:e}");

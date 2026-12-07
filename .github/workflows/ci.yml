@@ -125,26 +125,32 @@ jobs:
       - name: Apply database migrations
         if: steps.creds.outputs.ok == 'true'
         run: npx wrangler d1 migrations apply brass-heavens-playtest --remote
-      # wrangler deploy builds the Rust Worker with worker-build (wrangler.jsonc's build command).
-      - name: Deploy the Worker and the game
+      # The new version goes up without any traffic and is tested at its own preview address
+      # (alias "ci"); only a version that passes becomes the live site. A failure anywhere here
+      # leaves friends on the version they already had. (wrangler builds the Rust Worker with
+      # worker-build, wrangler.jsonc's build command.)
+      - name: Upload the new version, not live yet
+        id: upload
         if: steps.creds.outputs.ok == 'true'
-        run: npx wrangler deploy
-      # A new version takes a few seconds to reach every edge; until then a page can pair the old
-      # index.html with this build's files. Smoke-test only once the live page names this build.
-      - name: Wait for the live site to serve this build
+        run: |
+          hide() { sed -E 's#https://[^ ]*workers\.dev[^ ]*#<url>#g' upload.log; }
+          npx wrangler versions upload --preview-alias ci --message "${GITHUB_SHA::7}" > upload.log 2>&1 || { hide; exit 1; }
+          id=$(grep -oE 'Worker Version ID: [0-9a-f-]{36}' upload.log | grep -oE '[0-9a-f-]{36}' || true)
+          if [ -z "$id" ]; then hide; echo "::error::wrangler printed no version ID."; exit 1; fi
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+          echo "Uploaded version $id"
+      - name: Smoke-test the new version at its preview address
         if: steps.creds.outputs.ok == 'true' && env.GAME_URL != ''
         run: |
-          want=$(grep -o 'brass-game-[0-9a-f]*_bg.wasm' dist/index.html | head -1)
-          for i in $(seq 1 36); do
-            got=$(curl -s "$GAME_URL/" | grep -o 'brass-game-[0-9a-f]*_bg.wasm' | head -1)
-            if [ "$got" = "$want" ]; then
-              sleep 10 # and a little longer, for the edges that answered last
-              exit 0
-            fi
-            sleep 5
-          done
-          echo "::error::The live site still serves ${got:-nothing recognisable}, not $want, three minutes after the deploy."
-          exit 1
-      - name: Smoke-test the live game
+          preview="${GAME_URL/https:\/\//https://ci-}"
+          echo "::add-mask::$preview"
+          scripts/wait-for-build.sh "$preview" "The preview"
+          PW_BASE_URL="$preview" npx playwright test tests/e2e/smoke.spec.ts
+      - name: Make it the live site
+        if: steps.creds.outputs.ok == 'true'
+        run: |
+          set -o pipefail
+          npx wrangler versions deploy "${{ steps.upload.outputs.id }}@100%" --yes --message "${GITHUB_SHA::7}" 2>&1 | sed -E 's#https://[^ ]*workers\.dev[^ ]*#<url>#g'
+      - name: Check the live site serves it
         if: steps.creds.outputs.ok == 'true' && env.GAME_URL != ''
-        run: PW_BASE_URL="$GAME_URL" npx playwright test tests/e2e/smoke.spec.ts
+        run: scripts/wait-for-build.sh "$GAME_URL" "The live site"

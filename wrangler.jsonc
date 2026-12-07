@@ -5,6 +5,9 @@
   "main": "crates/worker/build/index.js",
   "build": { "command": "worker-build --release crates/worker", "watch_dir": "crates/worker/src" },
   "compatibility_date": "2026-12-01",
+  // CI uploads each build first and tests it at its preview address (alias "ci") before it goes live.
+  "workers_dev": true,
+  "preview_urls": true,
   // The game is static (Vite builds into dist/). Only /api/* runs the Worker: playtest analytics.
   "assets": {
     "directory": "./dist",

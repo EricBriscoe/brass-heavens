@@ -496,6 +496,11 @@ impl Store {
         });
     }
 
+    /// Restarts the music if the browser paused it (see [`crate::audio::Music::revive`]).
+    pub fn revive_music(&self) {
+        with_mut(|g| g.music.revive());
+    }
+
     pub fn apply_volume(&self) {
         with_mut(|g| g.music.set(g.s.settings.volume, g.s.settings.muted));
     }

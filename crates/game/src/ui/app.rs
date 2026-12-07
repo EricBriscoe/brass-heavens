@@ -166,14 +166,20 @@ pub fn App() -> impl IntoView {
             narrow.set(e.matches())
         });
     }
-    if !g.peek(|s| s.settings.muted) {
-        // Browsers need a gesture before audio can start.
+    // Browsers need a gesture before audio can start, and Safari can pause it again later: the
+    // first gesture starts the music (if the sound is on), and every later one restarts it if paused.
+    {
         let started = Rc::new(Cell::new(false));
         let win: web_sys::EventTarget = browser::window().into();
         for ev in ["pointerdown", "keydown"] {
             let started = started.clone();
             browser::listen::<web_sys::Event>(&win, ev, move |_| {
-                if !started.replace(true) {
+                if g.peek(|s| s.settings.muted) {
+                    return;
+                }
+                if started.replace(true) {
+                    g.revive_music();
+                } else {
                     g.enable_music();
                 }
             });

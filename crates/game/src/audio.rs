@@ -145,6 +145,8 @@ pub struct Music {
     drones: HashMap<String, (web_sys::OscillatorNode, web_sys::GainNode)>,
     volume: f64,
     muted: bool,
+    /// Wall-clock ms of the last attempt to restart a paused context.
+    last_revive: f64,
 }
 
 impl Default for Music {
@@ -155,6 +157,7 @@ impl Default for Music {
             drones: HashMap::new(),
             volume: 0.6,
             muted: true,
+            last_revive: f64::NEG_INFINITY,
         }
     }
 }
@@ -198,8 +201,18 @@ impl Music {
         Ok(Graph { ctx, master, bus })
     }
 
+    fn state(&self) -> Option<web_sys::AudioContextState> {
+        self.g.as_ref().map(|g| g.ctx.state())
+    }
+
     /// Must be called from a user gesture.
     pub fn enable(&mut self) {
+        if self.state() == Some(web_sys::AudioContextState::Closed) {
+            // A closed context never plays again: start over with a new one.
+            self.g = None;
+            self.drones.clear();
+            self.voices = Default::default();
+        }
         if self.g.is_none() {
             self.g = Self::build().ok();
         }
@@ -207,6 +220,18 @@ impl Music {
             let _ = g.ctx.resume();
         }
         self.apply();
+    }
+
+    /// Starts the sound again if the browser paused it. Safari does that on its own (sleep, a
+    /// background tab, a new output device), and a paused context stays silent until resumed.
+    /// Does nothing when muted, never started, or already playing. Best called from a gesture.
+    pub fn revive(&mut self) {
+        let Some(state) = self.state() else { return };
+        if self.muted || state == web_sys::AudioContextState::Running {
+            return;
+        }
+        self.last_revive = js_sys::Date::now();
+        self.enable();
     }
 
     pub fn set(&mut self, volume: f64, muted: bool) {
@@ -271,8 +296,18 @@ impl Music {
         dt: f64,
         tempo: f64,
     ) {
+        if self.muted || self.g.is_none() {
+            return;
+        }
+        if self.state() != Some(web_sys::AudioContextState::Running) {
+            // Frames run only while the page is visible: ask again, about once a second.
+            if js_sys::Date::now() - self.last_revive > 1000.0 {
+                self.revive();
+            }
+            return;
+        }
         let Some(g) = &self.g else { return };
-        if self.muted || g.ctx.state() != web_sys::AudioContextState::Running || all.is_empty() {
+        if all.is_empty() {
             return;
         }
         let now = g.ctx.current_time();

@@ -47,6 +47,7 @@ dependencies = [
 name = "brass-worker"
 version = "0.1.0"
 dependencies = [
+ "serde_json",
  "worker",
 ]
 

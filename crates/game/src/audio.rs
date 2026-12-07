@@ -71,10 +71,13 @@ pub const AUDITION_CHORD_AFTER: f64 = 0.35;
 
 /// What to play when trying a draft. `Some(k)`: period `k` just changed, so it sounds loud with the
 /// rest of the draft soft beneath it. `None` (Listen): the draft slowest to fastest, then together.
-pub fn audition_strikes(periods: &[f64], changed: Option<usize>) -> Vec<Strike> {
+/// `tuned_to` is the slowest period still playing elsewhere (other Halls), so the draft is pitched as
+/// the music will be once it is engaged.
+pub fn audition_strikes(periods: &[f64], changed: Option<usize>, tuned_to: f64) -> Vec<Strike> {
     let Some(slowest) = periods.iter().copied().reduce(f64::max) else {
         return Vec::new();
     };
+    let slowest = slowest.max(tuned_to);
     let strike = |p: f64, at: f64, gain: f64| Strike {
         f: pitch_for(p, slowest),
         at,
@@ -186,8 +189,8 @@ pub struct Music {
     g: Option<Graph>,
     voices: std::rc::Rc<std::cell::Cell<u32>>,
     drones: HashMap<String, (web_sys::OscillatorNode, web_sys::GainNode)>,
-    /// The notes of the latest audition; the next one cuts them off.
-    auditioning: Vec<(web_sys::OscillatorNode, web_sys::GainNode)>,
+    /// The latest audition: its own bus and its notes. The next audition fades that bus out.
+    auditioning: Option<(web_sys::GainNode, Vec<web_sys::OscillatorNode>)>,
     volume: f64,
     muted: bool,
     /// Wall-clock ms of the last attempt to restart a paused context.
@@ -200,7 +203,7 @@ impl Default for Music {
             g: None,
             voices: Default::default(),
             drones: HashMap::new(),
-            auditioning: Vec::new(),
+            auditioning: None,
             volume: 0.6,
             muted: true,
             last_revive: f64::NEG_INFINITY,
@@ -257,7 +260,7 @@ impl Music {
             // A closed context never plays again: start over with a new one.
             self.g = None;
             self.drones.clear();
-            self.auditioning.clear();
+            self.auditioning = None;
             self.voices = Default::default();
         }
         if self.g.is_none() {
@@ -297,8 +300,13 @@ impl Music {
         }
     }
 
-    /// Starts one bell note on the graph and returns its oscillators (fundamental first).
-    fn ring(g: &Graph, s: Strike, now: f64) -> Vec<(web_sys::OscillatorNode, web_sys::GainNode)> {
+    /// Starts one bell note into `out` and returns its oscillators (fundamental first).
+    fn ring(
+        g: &Graph,
+        out: &web_sys::AudioNode,
+        s: Strike,
+        now: f64,
+    ) -> Vec<web_sys::OscillatorNode> {
         let when = now + s.at;
         let mut nodes = Vec::new();
         for (m, a, share) in BELL_PARTIALS {
@@ -317,10 +325,10 @@ impl Music {
             let _ = p.exponential_ramp_to_value_at_time(0.0001, when + d);
             let _ = o
                 .connect_with_audio_node(&gain)
-                .and_then(|n| n.connect_with_audio_node(&g.bus));
+                .and_then(|n| n.connect_with_audio_node(out));
             let _ = o.start_with_when(when);
             let _ = o.stop_with_when(when + d + 0.05);
-            nodes.push((o, gain));
+            nodes.push(o);
         }
         nodes
     }
@@ -330,8 +338,8 @@ impl Music {
         if self.voices.get() >= MAX_VOICES {
             return;
         }
-        let nodes = Self::ring(g, s, now);
-        let Some((fundamental, _)) = nodes.first() else {
+        let nodes = Self::ring(g, &g.bus, s, now);
+        let Some(fundamental) = nodes.first() else {
             return;
         };
         self.voices.set(self.voices.get() + 1);
@@ -343,8 +351,10 @@ impl Music {
     }
 
     /// Plays a draft being tried (see [`audition_strikes`]) beside the music, not in place of it:
-    /// auditions never count against the music's voices. Each audition cuts off the one before,
-    /// so stepping quickly always sounds the latest choice. Silent when muted or never started.
+    /// auditions never count against the music's voices. Each audition plays through a bus of its
+    /// own, and the next one fades that bus out (leaving each note's envelope alone, so nothing
+    /// jumps back up), so stepping quickly always sounds the latest choice. Silent when muted or
+    /// never started.
     pub fn audition(&mut self, strikes: &[Strike]) {
         self.revive();
         if self.muted {
@@ -352,15 +362,20 @@ impl Music {
         }
         let Some(g) = &self.g else { return };
         let now = g.ctx.current_time();
-        for (o, gain) in self.auditioning.drain(..) {
-            let p = gain.gain();
-            let _ = p.cancel_scheduled_values(now);
-            let _ = p.set_target_at_time(0.0, now, 0.015);
-            let _ = o.stop_with_when(now + 0.1);
+        if let Some((bus, notes)) = self.auditioning.take() {
+            let _ = bus.gain().set_target_at_time(0.0, now, 0.015);
+            for o in notes {
+                let _ = o.stop_with_when(now + 0.1);
+            }
         }
-        for &s in strikes {
-            self.auditioning.extend(Self::ring(g, s, now));
+        let Ok(bus) = g.ctx.create_gain() else { return };
+        if bus.connect_with_audio_node(&g.bus).is_err() {
+            return;
         }
+        let notes = (strikes.iter())
+            .flat_map(|&s| Self::ring(g, &bus, s, now))
+            .collect();
+        self.auditioning = Some((bus, notes));
     }
 
     /// Called every frame with the beats that just passed.

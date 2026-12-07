@@ -519,7 +519,13 @@ impl Store {
             if changed.is_some() && lead.is_none() {
                 return;
             }
-            g.music.audition(&audition_strikes(&periods, lead));
+            // The music is tuned to its slowest sphere across every Hall.
+            let tuned_to = (live(&g.s).halls.iter())
+                .filter(|x| x.hall != h)
+                .flat_map(|x| x.c.periods.iter().copied())
+                .fold(0.0, f64::max);
+            g.music
+                .audition(&audition_strikes(&periods, lead, tuned_to));
         });
     }
 

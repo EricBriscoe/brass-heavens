@@ -1,5 +1,5 @@
 import { test, expect, type BrowserContext } from '@playwright/test';
-import { seeded, threeSpheres } from './seed';
+import { seeded, threeSpheres, windMainspring } from './seed';
 
 // Trying tunings on the Workbench: one click or key per period change, and each period in the list
 // shows what it would ring with the other spheres in the draft, before it is chosen.
@@ -102,4 +102,54 @@ test('a click outside closes the list', async ({ context }) => {
   await page.getByRole('heading', { name: 'Workbench' }).click();
   await expect(page.getByRole('listbox', { name: 'Copper periods' })).toBeHidden();
   await expect(value).toHaveText('2');
+});
+
+test('in the Fog the list shows periods but not what they ring', async ({ context }) => {
+  const page = await open(context, (s: any) => { s.vigil = 'fog'; });
+  await page.getByRole('group', { name: 'Copper period' }).locator('button.value').click();
+  const list = page.getByRole('listbox', { name: 'Copper periods' });
+  await expect(list.getByRole('option')).toHaveCount(6);
+  await expect(list.getByRole('option', { name: '2, now', exact: true })).toBeVisible();
+  await expect(list.getByRole('option', { name: '1', exact: true })).toBeVisible();
+  await expect(list).not.toContainText(/\d:\d|new/);
+});
+
+test('an unmounted sphere’s list is drawn solid, above the rows below it', async ({ context }) => {
+  const page = await open(context);
+  for (const name of [/Copper/, /Tin/]) await page.getByRole('checkbox', { name }).uncheck();
+  await page.getByRole('group', { name: 'Copper period' }).locator('button.value').click();
+  const list = page.getByRole('listbox', { name: 'Copper periods' });
+  await expect(list).toBeVisible();
+  const opacity = await list.evaluate((el) => {
+    let o = 1;
+    for (let e: Element | null = el; e; e = e.parentElement) o *= Number(getComputedStyle(e).opacity);
+    return o;
+  });
+  expect(opacity).toBe(1);
+  const covered = await list.evaluate((el) =>
+    [...el.querySelectorAll('li')].filter((li) => {
+      const r = li.getBoundingClientRect();
+      return !el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+    }).length,
+  );
+  expect(covered).toBe(0);
+});
+
+// Safari does not focus a button when it is clicked, so the list must not rely on focus to close.
+test('the list closes from its number and from a click outside @webkit', async ({ page }) => {
+  await page.route('**/api/ingest', (r) => r.fulfill({ status: 200, body: '{"ok":true}' }));
+  await page.goto('/');
+  await page.getByRole('button', { name: 'That’s fine' }).click();
+  await windMainspring(page);
+  await page.getByRole('button', { name: 'Not now' }).click();
+  const value = page.getByRole('group', { name: 'Copper period' }).locator('button.value');
+  const list = page.getByRole('listbox', { name: 'Copper periods' });
+  await value.click();
+  await expect(list).toBeVisible();
+  await value.click();
+  await expect(list).toBeHidden();
+  await value.click();
+  await expect(list).toBeVisible();
+  await page.getByRole('heading', { name: 'Workbench' }).click();
+  await expect(list).toBeHidden();
 });

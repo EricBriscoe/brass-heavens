@@ -17,7 +17,7 @@
 /* Workbench.svelte */
 .workbench .spheres { list-style: none; padding: 0; margin: 0.6rem 0 0; }
 .workbench .spheres > li { padding: 0.4rem 0; border-bottom: 1px solid var(--rule); }
-.workbench .spheres > li.off { opacity: 0.6; }
+.workbench .spheres > li.off :is(.name, .gears, .picker > button:not(:disabled)) { opacity: 0.6; }
 .workbench .name { gap: 0.35rem; }
 .workbench .glyph { font-size: 1.05rem; }
 .workbench .gears { display: flex; justify-content: flex-end; gap: 0.3rem; margin-top: 0.15rem; }

@@ -9,7 +9,9 @@ test.beforeEach(async ({ context }) => {
   await context.route('**/api/ingest', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }));
   await context.addInitScript(() => {
     const C = window.AudioContext;
-    const au: any = ((window as any).__au = { osc: 0 });
+    // notes: the gain of every note (the GainNode made right after its oscillator).
+    const au: any = ((window as any).__au = { osc: 0, notes: [] });
+    let afterOsc = false;
     (window as any).AudioContext = class extends C {
       constructor(...a: any[]) {
         super(...a);
@@ -19,7 +21,15 @@ test.beforeEach(async ({ context }) => {
     const create = BaseAudioContext.prototype.createOscillator;
     BaseAudioContext.prototype.createOscillator = function () {
       au.osc++;
+      afterOsc = true;
       return create.call(this);
+    };
+    const createGain = BaseAudioContext.prototype.createGain;
+    BaseAudioContext.prototype.createGain = function () {
+      const n = createGain.call(this);
+      if (afterOsc) au.notes.push(n.gain);
+      afterOsc = false;
+      return n;
     };
   });
 });
@@ -126,4 +136,24 @@ test('stepping fast does not silence the live music', async ({ context }) => {
   const before = (await audio(page)).osc;
   await page.clock.runFor(4_000); // four beats of the orrery, well before the auditions' notes have ended
   expect((await audio(page)).osc).toBeGreaterThan(before);
+});
+
+test('cutting an audition short fades its notes, never back up to full', async ({ context }) => {
+  const page = await benchWithSound(context);
+  await page.getByRole('button', { name: 'Listen', exact: true }).click();
+  await page.waitForTimeout(300); // the first notes are sounding and fading
+  const before: number[] = await page.evaluate(() => (window as any).__au.notes.map((p: AudioParam) => p.value));
+  await page.getByRole('group', { name: 'Copper period' }).getByRole('button', { name: 'Longer' }).click();
+  const rose = await page.evaluate((before) => {
+    const au = (window as any).__au;
+    const t0 = au.ctx.currentTime;
+    const out = new Set<number>();
+    while (au.ctx.currentTime < t0 + 0.1) {
+      before.forEach((b: number, k: number) => {
+        if (b > 0.001 && b < 0.9 && au.notes[k].value > b + 0.001) out.add(k);
+      });
+    }
+    return out.size;
+  }, before);
+  expect(rose).toBe(0);
 });

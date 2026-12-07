@@ -9,7 +9,6 @@ use brass_engine::decimal::js_number_to_string as js;
 use brass_engine::derived::{period, period_rings};
 use leptos::html::{Button, Div, Ul};
 use leptos::prelude::*;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use wasm_bindgen::JsCast;
 
 /// One period in the open list.
@@ -18,8 +17,8 @@ struct Choice {
     p: f64,
     /// The sphere runs on this period right now.
     now: bool,
-    /// (ratio, the other sphere, not yet discovered)
-    rings: Vec<(String, usize, bool)>,
+    /// (ratio, the other sphere, not yet discovered); None in the Fog, which allows no preview.
+    rings: Option<Vec<(String, usize, bool)>>,
 }
 
 impl Choice {
@@ -29,7 +28,7 @@ impl Choice {
         if self.now {
             out.push_str(", now");
         }
-        for (key, j, new) in &self.rings {
+        for (key, j, new) in self.rings.iter().flatten() {
             out.push_str(&format!(", rings {key} with {}", SPHERES[*j].name));
             if *new {
                 out.push_str(" (new)");
@@ -39,13 +38,11 @@ impl Choice {
     }
 }
 
-static PICKERS: AtomicUsize = AtomicUsize::new(0);
-
 #[component]
 pub fn PeriodPicker(i: usize, periods: Memo<Vec<f64>>) -> impl IntoView {
     let g = expect_context::<Store>();
     let sp = &SPHERES[i];
-    let id = PICKERS.fetch_add(1, Ordering::Relaxed);
+    let id = StoredValue::new(crate::ui::uid("period"));
     let draft_p = Memo::new(move |_| {
         let h = g.hall.get();
         g.read(|s| period(&s.halls[h].spheres[i].draft_gears))
@@ -75,14 +72,17 @@ pub fn PeriodPicker(i: usize, periods: Memo<Vec<f64>>) -> impl IntoView {
         let now = live_p.get();
         let ps = periods.get();
         g.read(|s| {
+            let fog = s.vigil.as_deref() == Some("fog");
             ps.iter()
                 .map(|&p| Choice {
                     p,
                     now: now == Some(p),
-                    rings: period_rings(s, h, i, p)
-                        .into_iter()
-                        .map(|r| (r.key, r.with, r.new))
-                        .collect(),
+                    rings: (!fog).then(|| {
+                        period_rings(s, h, i, p)
+                            .into_iter()
+                            .map(|r| (r.key, r.with, r.new))
+                            .collect()
+                    }),
                 })
                 .collect::<Vec<_>>()
         })
@@ -114,7 +114,7 @@ pub fn PeriodPicker(i: usize, periods: Memo<Vec<f64>>) -> impl IntoView {
         active.set(k);
         open.set(true);
     };
-    let option_id = move |k: usize| format!("period-{id}-{k}");
+    let option_id = move |k: usize| id.with_value(|id| format!("{id}-{k}"));
 
     // Opening moves focus into the list; the active option stays in view.
     Effect::new(move |_| {
@@ -181,7 +181,24 @@ pub fn PeriodPicker(i: usize, periods: Memo<Vec<f64>>) -> impl IntoView {
         }
         e.prevent_default();
     };
-    // Focus leaving the picker (a click elsewhere, Tab) closes the list.
+    // A press anywhere outside the picker closes the list. (Safari and iOS do not move focus to a
+    // clicked button, or anywhere on a tap, so focus alone cannot tell.)
+    let outside = window_event_listener(leptos::ev::pointerdown, move |e| {
+        if !open.get_untracked() {
+            return;
+        }
+        let inside = match (wrap.get_untracked(), e.target()) {
+            (Some(w), Some(t)) => t
+                .dyn_into::<web_sys::Node>()
+                .is_ok_and(|n| w.contains(Some(&n))),
+            _ => false,
+        };
+        if !inside {
+            open.set(false);
+        }
+    });
+    on_cleanup(move || outside.remove());
+    // Focus leaving the picker (Tab, a click elsewhere) closes the list too.
     let on_focus_out = move |e: web_sys::FocusEvent| {
         let inside = match (wrap.get_untracked(), e.related_target()) {
             (Some(w), Some(t)) => t
@@ -194,7 +211,10 @@ pub fn PeriodPicker(i: usize, periods: Memo<Vec<f64>>) -> impl IntoView {
         }
     };
 
-    let ring_views = move |rings: Vec<(String, usize, bool)>| {
+    let ring_views = move |rings: Option<Vec<(String, usize, bool)>>| {
+        let Some(rings) = rings else {
+            return ().into_any();
+        };
         if rings.is_empty() {
             return view! { <span class="dim">"–"</span> }.into_any();
         }
@@ -244,7 +264,13 @@ pub fn PeriodPicker(i: usize, periods: Memo<Vec<f64>>) -> impl IntoView {
                 aria-haspopup="listbox"
                 aria-expanded=move || if open.get() { "true" } else { "false" }
                 node_ref=value
-                on:click=move |_| if open.get_untracked() { open.set(false) } else { show() }
+                // While open, keep focus in the list, so this press closes it rather than reopening.
+                on:mousedown=move |e: web_sys::MouseEvent| {
+                    if open.get_untracked() {
+                        e.prevent_default();
+                    }
+                }
+                on:click=move |_| if open.get_untracked() { close() } else { show() }
                 on:keydown=on_value_key
             >
                 {move || js(draft_p.get())}
@@ -270,6 +296,7 @@ pub fn PeriodPicker(i: usize, periods: Memo<Vec<f64>>) -> impl IntoView {
                     aria-activedescendant=move || option_id(active.get())
                     node_ref=list
                     on:keydown=on_list_key
+                    on:mousedown=|e: web_sys::MouseEvent| e.prevent_default()
                 >
                     {move || {
                         choices

@@ -14,7 +14,12 @@ if (!remote && !process.env.ADMIN_TOKEN && existsSync('.dev.vars')) {
 export default defineConfig({
   testDir: 'tests/e2e',
   timeout: 60_000,
-  use: { baseURL: remote ?? 'http://localhost:8790', channel: 'chrome', headless: true, viewport: { width: 1400, height: 900 } },
+  use: { baseURL: remote ?? 'http://localhost:8790', headless: true, viewport: { width: 1400, height: 900 } },
+  projects: [
+    { name: 'chrome', use: { channel: 'chrome' } },
+    // Safari's engine, for the tests tagged @webkit: behaviour that differs there (focus on click).
+    { name: 'webkit', use: { browserName: 'webkit' }, grep: /@webkit/ },
+  ],
   webServer: remote
     ? undefined
     : {

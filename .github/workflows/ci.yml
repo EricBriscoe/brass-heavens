@@ -64,7 +64,10 @@ jobs:
           npx wrangler dev --port 8790 > wrangler.log 2>&1 &
           for i in $(seq 1 90); do curl -sf -o /dev/null http://localhost:8790/ && exit 0; sleep 1; done
           cat wrangler.log; exit 1
-      - name: Browser tests (system Chrome, preinstalled on the runner)
+      # The tests tagged @webkit also run in Safari's engine (playwright.config.ts).
+      - name: Install WebKit
+        run: npx playwright install --with-deps webkit
+      - name: Browser tests (system Chrome, preinstalled on the runner, and WebKit)
         run: PW_BASE_URL=http://localhost:8790 npx playwright test
       - if: failure()
         run: cat wrangler.log
@@ -145,7 +148,7 @@ jobs:
           preview="${GAME_URL/https:\/\//https://ci-}"
           echo "::add-mask::$preview"
           scripts/wait-for-build.sh "$preview" "The preview"
-          PW_BASE_URL="$preview" npx playwright test tests/e2e/smoke.spec.ts
+          PW_BASE_URL="$preview" npx playwright test --project chrome tests/e2e/smoke.spec.ts
       - name: Make it the live site
         if: steps.creds.outputs.ok == 'true'
         run: |

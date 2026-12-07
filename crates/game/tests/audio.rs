@@ -82,7 +82,7 @@ fn a_long_jump_rings_nothing() {
 
 #[test]
 fn a_changed_period_leads_its_chord_and_the_others_sound_under_it() {
-    let s = audition_strikes(&[2.0, 3.0, 6.0], Some(1));
+    let s = audition_strikes(&[2.0, 3.0, 6.0], Some(1), 0.0);
     assert_eq!(s.len(), 3);
     assert_eq!(s[0].f, pitch_for(3.0, 6.0));
     assert!(s.iter().all(|x| x.at == 0.0));
@@ -91,7 +91,7 @@ fn a_changed_period_leads_its_chord_and_the_others_sound_under_it() {
 
 #[test]
 fn listen_plays_the_draft_slowest_first_then_all_together() {
-    let s = audition_strikes(&[2.0, 3.0, 6.0], None);
+    let s = audition_strikes(&[2.0, 3.0, 6.0], None, 0.0);
     assert_eq!(s.len(), 6);
     let firsts: Vec<f64> = s[..3].iter().map(|x| x.f).collect();
     assert_eq!(
@@ -108,5 +108,18 @@ fn listen_plays_the_draft_slowest_first_then_all_together() {
             .iter()
             .all(|x| x.at == s[2].at + AUDITION_CHORD_AFTER)
     );
-    assert!(audition_strikes(&[], None).is_empty());
+    assert!(audition_strikes(&[], None, 0.0).is_empty());
+}
+
+#[test]
+fn an_audition_is_tuned_like_the_music_when_another_hall_plays_slower() {
+    // Another Hall runs a period of 12, so the music is tuned to 12: the draft must be too.
+    let s = audition_strikes(&[2.0, 3.0], Some(0), 12.0);
+    assert_eq!(s[0].f, pitch_for(2.0, 12.0));
+    assert_eq!(s[1].f, pitch_for(3.0, 12.0));
+    // A slower draft than the rest of the music sets the key itself.
+    assert_eq!(
+        audition_strikes(&[2.0, 24.0], Some(0), 12.0)[0].f,
+        pitch_for(2.0, 24.0)
+    );
 }

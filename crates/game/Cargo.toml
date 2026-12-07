@@ -11,7 +11,7 @@ brass-engine = { path = "../engine" }
 leptos = { version = "0.8", features = ["csr"] }
 js-sys = "0.3"
 wasm-bindgen = "0.2"
-web-sys = { version = "0.3", features = ["Document", "Element", "HtmlElement", "HtmlDialogElement", "Node", "NodeList", "EventTarget", "FocusEvent", "Window", "Storage", "AudioContext", "AudioContextState", "BaseAudioContext", "AudioNode", "AudioParam", "AudioBuffer", "AudioDestinationNode", "AudioScheduledSourceNode", "GainNode", "OscillatorNode", "OscillatorType", "BiquadFilterNode", "BiquadFilterType", "ConvolverNode", "DynamicsCompressorNode"] }
+web-sys = { version = "0.3", features = ["Document", "Element", "HtmlElement", "HtmlDialogElement", "Node", "NodeList", "EventTarget", "FocusEvent", "Window", "Storage", "HtmlCanvasElement", "DomRect", "AudioContext", "AudioContextState", "BaseAudioContext", "AudioNode", "AudioParam", "AudioBuffer", "AudioDestinationNode", "AudioScheduledSourceNode", "GainNode", "OscillatorNode", "OscillatorType", "BiquadFilterNode", "BiquadFilterType", "ConvolverNode", "DynamicsCompressorNode"] }
 console_error_panic_hook = "0.1"
 serde.workspace = true
 serde_json.workspace = true

@@ -5,6 +5,7 @@ pub mod audio;
 pub mod crank_governor;
 pub mod format;
 pub mod playtest;
+pub mod render;
 pub mod saveguard;
 pub mod store;
 pub mod tablock;

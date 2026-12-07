@@ -1,0 +1,127 @@
+//! Port of tests/save.test.ts, plus the error messages of the TypeScript loader.
+
+use brass_engine::decimal::Decimal;
+use brass_engine::save::{deserialize, export_string, import_string, serialize};
+use brass_engine::state::{ResState, new_game};
+
+#[test]
+fn round_trips() {
+    let mut s = new_game(42.0);
+    s.lumen = Decimal::parse("1.5e420");
+    s.codex.insert(
+        "3:2",
+        ResState {
+            insight: 1234.0,
+            discovered: true,
+        },
+    );
+    s.brightest = f64::NEG_INFINITY;
+    let back = deserialize(&serialize(&s)).unwrap();
+    assert_eq!(back.lumen, s.lumen);
+    assert_eq!(
+        back.codex.get("3:2"),
+        Some(&ResState {
+            insight: 1234.0,
+            discovered: true
+        })
+    );
+    assert_eq!(back.brightest, f64::NEG_INFINITY);
+    assert_eq!(serialize(&back), serialize(&s));
+}
+
+#[test]
+fn export_import_round_trips_through_a_compressed_string() {
+    let mut s = new_game(7.0);
+    s.stats.crank_clicks = 99.0;
+    let str = export_string(&s);
+    assert!(!str.contains('{'));
+    assert_eq!(import_string(&str).unwrap().stats.crank_clicks, 99.0);
+}
+
+#[test]
+fn garbage_import_throws() {
+    assert!(import_string("not a save").is_err());
+    assert!(import_string("").is_err());
+}
+
+#[test]
+fn a_structurally_invalid_save_throws() {
+    assert!(deserialize(r#"{"version":1}"#).is_err());
+    assert!(deserialize("[]").is_err());
+}
+
+#[test]
+fn a_save_from_a_newer_version_is_refused() {
+    let mut raw: serde_json::Value = serde_json::from_str(&serialize(&new_game(1.0))).unwrap();
+    raw["version"] = 999.into();
+    let err = deserialize(&raw.to_string()).unwrap_err();
+    assert!(err.0.contains("newer"));
+}
+
+#[test]
+fn error_messages_match_the_typescript_loader() {
+    let fresh = serialize(&new_game(1.0));
+    let with = |f: &dyn Fn(&mut serde_json::Value)| {
+        let mut v: serde_json::Value = serde_json::from_str(&fresh).unwrap();
+        f(&mut v);
+        deserialize(&v.to_string()).unwrap_err().0
+    };
+    assert_eq!(
+        deserialize("[]").unwrap_err().0,
+        "Not a Brass Heavens save."
+    );
+    assert_eq!(
+        deserialize(r#"{"version":"1"}"#).unwrap_err().0,
+        "Not a Brass Heavens save."
+    );
+    assert_eq!(
+        deserialize(r#"{"version":1}"#).unwrap_err().0,
+        "Save is damaged: missing lumen"
+    );
+    assert_eq!(
+        with(&|v| {
+            v.as_object_mut().unwrap().remove("seed");
+        }),
+        "Save is damaged: missing seed"
+    );
+    assert_eq!(
+        with(&|v| v["halls"].as_array_mut().unwrap().truncate(3)),
+        "Save is damaged: halls"
+    );
+    assert_eq!(
+        with(&|v| v["lumen"] = true.into()),
+        "Save is damaged: lumen"
+    );
+    assert_eq!(
+        with(&|v| v["lumen"] = "lots".into()),
+        "[DecimalError] Invalid argument: lots"
+    );
+    assert_eq!(
+        with(&|v| v["lumenNight"] = "NaN".into()),
+        "Save is damaged: lumenNight"
+    );
+    assert_eq!(
+        with(&|v| v["halls"][1]["spheres"][3]["massLevel"] = "2".into()),
+        "Save is damaged: spheres"
+    );
+}
+
+#[test]
+fn missing_keys_are_filled_from_a_new_game_and_gears_padded_to_the_depth() {
+    let mut v: serde_json::Value = serde_json::from_str(&serialize(&new_game(5.0))).unwrap();
+    let o = v.as_object_mut().unwrap();
+    o.remove("lumenNight");
+    o.remove("night");
+    o["works"] = serde_json::json!({"depth": 3});
+    o["settings"] = serde_json::json!({"volume": 0.25});
+    o["seed"] = 77.into();
+    let s = deserialize(&v.to_string()).unwrap();
+    assert!(s.lumen_night.is_zero());
+    assert_eq!(s.night, 1.0);
+    assert_eq!(s.works.depth, 3.0);
+    assert!(!s.works.mainspring);
+    assert_eq!(s.settings.volume, 0.25);
+    assert!(s.settings.offline);
+    assert_eq!(s.seed, 77.0);
+    assert_eq!(s.halls[2].spheres[9].gears, vec![1.0, 1.0, 1.0]);
+}

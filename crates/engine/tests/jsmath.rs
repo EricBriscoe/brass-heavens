@@ -1,4 +1,5 @@
-//! `jsmath` against V8 (fixtures from scripts/fixtures/jsmath.ts, generated on macOS arm64).
+//! `jsmath` against V8 (fixtures recorded on macOS arm64 with a TypeScript
+//! script, `scripts/fixtures/jsmath.ts` at de95a17, not kept).
 //!
 //! `log` and `log10` are V8's fdlibm code as compiled for arm64 (with fused multiply-adds) and must
 //! match bit for bit. V8's `Math.pow` there is the platform's libm, which cannot be ported, so `pow`

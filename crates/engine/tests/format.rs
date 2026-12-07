@@ -1,5 +1,6 @@
 //! `String(x)`, `Number.prototype.toFixed`, `toExponential` and break_infinity's
-//! `Decimal.toExponential`, checked against V8 (fixtures from scripts/fixtures/numbers.ts; numbers are
+//! `Decimal.toExponential`, checked against V8 (fixtures recorded with a TypeScript
+//! script, `scripts/fixtures/numbers.ts` at de95a17, not kept; numbers are
 //! exact bit patterns).
 
 use brass_engine::decimal::{Decimal, js_number_to_string, js_to_exponential, js_to_fixed};

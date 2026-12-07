@@ -1,4 +1,4 @@
-//! Balance bot (`sim/bot.ts`): plays the real engine with a greedy buyer, the Harmonist, and simple
+//! Balance bot (a port of `sim/bot.ts`, last at de95a17): plays the real engine with a greedy buyer, the Harmonist, and simple
 //! prestige rules, then prints when each pacing milestone of spec 6.1 happened.
 //!
 //! Run: `cargo run -p brass-engine --release --bin bot [-- hours] [-v] [--seconds]`

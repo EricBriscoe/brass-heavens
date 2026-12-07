@@ -1,9 +1,10 @@
-//! Differential test: replays the seeded scenarios that `scripts/fixtures/engine.ts` played on the
-//! TypeScript engine and compares every operation's result, a state digest every few ticks, and
+//! Differential test: replays the seeded scenarios that a TypeScript script
+//! (`scripts/fixtures/engine.ts` at de95a17, not kept) played on the TypeScript engine and compares every operation's result, a state digest every few ticks, and
 //! the whole state plus a probe of derived values a few times per scenario.
 //!
 //! Integers, booleans and strings must match exactly; other numbers and Decimals to a relative
-//! 1e-12 (the fraction of a beat, a remainder, to an absolute 1e-11). Regenerate the fixture with `npx vite-node scripts/fixtures/engine.ts`.
+//! 1e-12 (the fraction of a beat, a remainder, to an absolute 1e-11).
+//! The TypeScript engine is gone, so the fixture can no longer be regenerated: it pins the port.
 
 use brass_engine::actions::{draft_changed, validate_draft, vigil_broken};
 use brass_engine::advance::{AdvanceOpts, AdvanceReport, advance_time, catch_up};

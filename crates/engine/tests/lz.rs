@@ -1,4 +1,5 @@
-//! The engine's lz-string decompressor against lz-string 1.5.0 (fixtures from scripts/fixtures/lz.ts:
+//! The engine's lz-string decompressor against lz-string 1.5.0 (fixtures recorded with a
+//! TypeScript script, `scripts/fixtures/lz.ts` at 5f169ed, not kept:
 //! real export bodies, truncated and corrupted ones, and garbage), and its output limit.
 
 use brass_engine::lz::{LzError, decompress_from_base64};

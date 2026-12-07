@@ -1,4 +1,5 @@
-//! The Rust Decimal against break_infinity.js 2.2.0 (fixtures from scripts/fixtures/decimal.ts).
+//! The Rust Decimal against break_infinity.js 2.2.0 (fixtures recorded with a
+//! TypeScript script, `scripts/fixtures/decimal.ts` at de95a17, not kept).
 
 use brass_engine::decimal::{Decimal, js_number_to_string};
 use serde_json::Value;

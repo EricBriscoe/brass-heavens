@@ -1,9 +1,11 @@
 //! Saves made by the TypeScript engine load in Rust exactly as they load in TypeScript, broken
 //! saves fail with the same messages, and saves made in Rust are pinned in
-//! `fixtures/rust_saves.json`, which `scripts/fixtures/check-rust-saves.ts` loads in TypeScript.
+//! `fixtures/rust_saves.json`, which loaded identically in TypeScript (checked with
+//! `scripts/fixtures/check-rust-saves.ts` at de95a17).
 //!
-//! Regenerate: `npx vite-node scripts/fixtures/saves.ts` (TypeScript side) and
-//! `UPDATE_FIXTURES=1 cargo test -p brass-engine --test save_fixtures` (Rust side).
+//! `fixtures/saves.json` was recorded with a TypeScript script (`scripts/fixtures/saves.ts` at
+//! de95a17); neither script is kept. Pin new Rust saves with
+//! `UPDATE_FIXTURES=1 cargo test -p brass-engine --test save_fixtures`.
 
 use brass_engine::actions::engage;
 use brass_engine::advance::{AdvanceOpts, advance_time};
@@ -128,7 +130,7 @@ fn rust_saves_are_pinned_for_the_typescript_check() {
     let pinned = std::fs::read_to_string(path).expect("run with UPDATE_FIXTURES=1 to create it");
     assert_eq!(
         pinned, body,
-        "Rust saves changed: rerun with UPDATE_FIXTURES=1, then npx vite-node scripts/fixtures/check-rust-saves.ts"
+        "Rust saves changed: if that is intended (the save format must stay what TypeScript wrote), rerun with UPDATE_FIXTURES=1"
     );
     // And they load back in Rust.
     for v in &saves {

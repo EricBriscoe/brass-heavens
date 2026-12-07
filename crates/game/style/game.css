@@ -161,7 +161,6 @@ dialog .actions { display: flex; gap: 0.6rem; justify-content: flex-end; margin-
   display: flex; gap: 0.6rem; align-items: start;
   animation: toast-in 240ms ease-out;
 }
-.toast.journal { background: var(--paper); color: var(--ink); border-left-color: var(--ink); font-family: var(--display); }
 .toast.discover, .toast.vigil { border-left-color: var(--light); }
 .toast button { border: 0; padding: 0 0.2rem; line-height: 1; color: inherit; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(6px); } }

@@ -103,11 +103,6 @@ fn random_seed() -> f64 {
     to_uint32(js_sys::Math::random() * 4_294_967_296.0) as f64
 }
 
-/// The toast for an automatic Dawn, with Starlight in the player's notation as the top bar shows it.
-pub fn auto_dawn_text(gain: f64) -> String {
-    format!("Auto-Dawn: +{} Starlight", crate::format::fmt(gain))
-}
-
 /// The signals panels read. Cheap to copy; provided as context by the app.
 #[derive(Clone, Copy)]
 pub struct Store {
@@ -343,7 +338,10 @@ impl Store {
             self.flag("scripted clicks", json!({}));
         }
         for x in slips {
-            self.toast("The crank slips: it wants a hand, not a machine. It will catch again in a few seconds.", ToastKind::Info);
+            self.toast(
+                "The crank slips. It catches again in a few seconds.",
+                ToastKind::Info,
+            );
             let cv: f64 = js_to_fixed(x.cv, 4).parse().unwrap_or(0.0);
             self.flag("crank slip", json!({ "cv": jnum(cv), "meanMs": jnum(brass_engine::decimal::js_round(x.mean_ms)) }));
         }
@@ -882,10 +880,9 @@ impl Store {
                 g.record_command(&Command::Engage, Src::Auto);
             }
             let s = &g.s;
-            let dawn = (auto_dawn_allowed(s)
+            let dawn = auto_dawn_allowed(s)
                 && can_dawn(s)
-                && dawn_gain(s) >= s.auto.dawn_min_starlight.max(1.0))
-            .then(|| dawn_gain(s));
+                && dawn_gain(s) >= s.auto.dawn_min_starlight.max(1.0);
             let mut harmonize = None;
             if has(s, "a.harm3")
                 && s.auto.harmonist
@@ -903,9 +900,8 @@ impl Store {
         if comet {
             self.bump();
         }
-        if let Some(gain) = dawn {
+        if dawn {
             self.cmd(Command::Dawn, Src::Auto);
-            self.toast(&auto_dawn_text(gain), ToastKind::Info);
         }
         if let Some((goal, engage)) = harmonize {
             self.harmonize(econ().harmonist_budget[3], goal, 600.0, engage, None);

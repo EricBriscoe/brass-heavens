@@ -89,11 +89,6 @@ pub fn Almanac() -> impl IntoView {
                         </Show>
                     </tbody>
                 </table>
-                <Show when=has(|a| a.capped)>
-                    <p class="small">
-                        "Wind a longer mainspring (the Escapement constellation, or Perpetual Motion) to keep it running longer."
-                    </p>
-                </Show>
                 <form method="dialog" class="actions">
                     <button class="ink" autofocus>"Back to the bench"</button>
                 </form>

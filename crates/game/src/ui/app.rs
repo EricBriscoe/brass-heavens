@@ -11,7 +11,7 @@ use crate::game::{Src, Store};
 use crate::helpers::apply_settings_dom;
 use crate::store::ToastKind;
 use brass_engine::commands::Command;
-use brass_engine::content::journal::{JOURNAL, page_by_id};
+use brass_engine::content::journal::JOURNAL;
 use brass_engine::content::vigils::vigil_by_id;
 use brass_engine::prestige::{can_dawn, dawn_gain};
 use brass_engine::resonance::res_by_key;
@@ -137,7 +137,7 @@ pub fn App() -> impl IntoView {
                 std::time::Duration::from_millis(2600),
             );
             g.toast(
-                &format!("Dawn. +{} Starlight. A star returns to the sky.", fmt(gain)),
+                &format!("Dawn: +{} Starlight", fmt(gain)),
                 ToastKind::Discover,
             );
             announce(&format!(
@@ -180,7 +180,6 @@ pub fn App() -> impl IntoView {
         }
     }
     let last_announce = Cell::new(-1e9);
-    let last_level_toast = Cell::new(-1e9);
     g.on_event(move |e| {
         let now = browser::perf_now();
         let res_name = |k: &str| res_by_key(k).map_or_else(|| k.to_string(), |r| r.name.clone());
@@ -195,16 +194,8 @@ pub fn App() -> impl IntoView {
                     announce(&format!("New resonance: {}", res_name(key)));
                 }
             }
-            GameEvent::Level { key, level } => {
-                if now - last_level_toast.get() > 4000.0 {
-                    last_level_toast.set(now);
-                    let l = brass_engine::decimal::js_number_to_string(*level);
-                    g.toast(
-                        &format!("{} reached level {l}", res_name(key)),
-                        ToastKind::Level,
-                    );
-                }
-            }
+            // Levels show in the Codex; a notification for each would repeat all game long.
+            GameEvent::Level { .. } => {}
             GameEvent::Gc { log, .. } => {
                 if now - last_announce.get() > 10_000.0 && g.peek(|s| s.stats.gcs) < 50.0 {
                     last_announce.set(now);
@@ -231,17 +222,11 @@ pub fn App() -> impl IntoView {
                 );
             }
             GameEvent::DawnOpen => {
-                g.toast(
-                    "The Dawn is open. Take it when you are ready.",
-                    ToastKind::Discover,
-                );
+                g.toast("The Dawn is open.", ToastKind::Discover);
                 announce("The Dawn is open.");
             }
-            GameEvent::Journal { id } => {
-                if let Some(p) = page_by_id(id) {
-                    g.toast(&format!("Journal {}. {}", p.n, p.text), ToastKind::Journal);
-                }
-            }
+            // The Journal tab counts unread pages; screen readers hear of them here.
+            GameEvent::Journal { .. } => announce("New journal page."),
             GameEvent::Ended => ending_open.set(true),
             GameEvent::Syzygy { .. } => {}
         }

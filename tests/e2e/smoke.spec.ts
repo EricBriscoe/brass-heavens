@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { fourSpheres, seeded } from './seed';
 
 // These test the game, not the server: play uploads are answered locally so a run against the live
 // site never adds test players to the playtest data. (Tests that inspect uploads add their own route.)
@@ -64,15 +65,6 @@ test('a tab opened while another is playing leaves that one playing, with its pr
   await expect(a.getByLabel('Lumen', { exact: true })).toHaveText('10');
 });
 
-test('journal pages that arrive together share one toast that counts them', async ({ page }) => {
-  await page.goto('/');
-  const crank = page.getByRole('button', { name: 'Turn the crank' });
-  for (let i = 0; i < 17; i++) await crank.click({ delay: 0 });
-  await page.locator('li', { hasText: 'Mainspring' }).getByRole('button', { name: 'Buy' }).click();
-  const toasts = page.getByRole('region', { name: 'Notifications' });
-  await expect(toasts).toContainText('2 new journal pages. Open the Journal to read them.');
-});
-
 test('playtest: what happens while the player is away is recorded too', async ({ context }) => {
   const ok = { status: 200, contentType: 'application/json', body: '{"ok":true}' };
   const first = await context.newPage();
@@ -104,14 +96,12 @@ test('playtest: what happens while the player is away is recorded too', async ({
 
 for (const [name, viewport] of [['desktop', { width: 1400, height: 900 }], ['phone', { width: 390, height: 844 }]] as const) {
   test(`notifications cover neither the crank, the tabs nor the first prompts (${name})`, async ({ browser }) => {
-    const page = await browser.newPage({ viewport });
+    const context = await browser.newContext({ viewport });
+    const page = await seeded(context, fourSpheres);
     await page.goto('/');
-    const crank = page.getByRole('button', { name: 'Turn the crank' });
-    for (let i = 0; i < 17; i++) await crank.click({ delay: 0 });
-    await page.locator('li', { hasText: 'Mainspring' }).getByRole('button', { name: 'Buy' }).click();
     await page.evaluate(() => window.scrollTo(0, 0));
-    const toast = page.getByRole('region', { name: 'Notifications' }).locator('.toast').first();
-    await expect(toast).toBeVisible();
+    const toast = page.getByRole('region', { name: 'Notifications' }).locator('.toast', { hasText: 'Discovered' }).first();
+    await expect(toast).toBeVisible({ timeout: 15_000 });
     const t = (await toast.boundingBox())!;
     const covered = async (el: import('@playwright/test').Locator) => {
       const b = await el.boundingBox();
@@ -122,7 +112,7 @@ for (const [name, viewport] of [['desktop', { width: 1400, height: 900 }], ['pho
     expect(await covered(page.getByRole('button', { name: 'That’s fine' })), 'covers the playtest notice').toBe(false);
     expect(await covered(page.getByRole('button', { name: 'Turn sound on' })), 'covers the sound prompt').toBe(false);
     expect(t.y + t.height).toBeLessThanOrEqual(viewport.height);
-    await page.close();
+    await context.close();
   });
 }
 
@@ -177,17 +167,27 @@ test('a bad import leaves the game untouched', async ({ page }) => {
   await expect(page.getByLabel('Lumen')).toHaveText('3');
 });
 
-test('a focused toast stays until dismissed, then focus goes back', async ({ page }) => {
+test('a focused toast stays until dismissed, then focus goes back', async ({ context }) => {
+  const page = await seeded(context, fourSpheres);
   await page.goto('/');
-  const crank = page.getByRole('button', { name: 'Turn the crank' });
-  await crank.click();
+  const crank = page.getByRole('button', { name: 'Crank', exact: true });
+  await crank.focus();
   const region = page.getByRole('region', { name: 'Notifications' });
-  await expect(region.getByText('Journal I.')).toBeVisible();
-  await region.getByRole('button', { name: 'Dismiss notification' }).focus();
-  await page.waitForTimeout(10_000); // past the 9 s journal lifetime
-  await expect(region.getByText('Journal I.')).toBeVisible();
+  const toast = region.locator('.toast', { hasText: 'Discovered' }).first();
+  await expect(toast).toBeVisible({ timeout: 15_000 });
+  const text = await toast.innerText();
+  await toast.getByRole('button', { name: 'Dismiss notification' }).focus();
+  await page.waitForTimeout(7_000); // past the 6 s lifetime
+  await expect(region.getByText(text.replace('×', '').trim())).toBeVisible();
   await page.keyboard.press('Enter');
-  await expect(region.getByText('Journal I.')).toHaveCount(0);
+  await expect(region.getByText(text.replace('×', '').trim())).toHaveCount(0);
+  // Focus moves to the next notification while any remain, then back where it came from.
+  // (Focus moves on the next frame, so look after a short wait.)
+  for (let i = 0; i < 10; i++) {
+    await page.waitForTimeout(150);
+    if ((await region.locator(':focus').count()) === 0) break;
+    await page.keyboard.press('Enter');
+  }
   await expect(crank).toBeFocused();
 });
 

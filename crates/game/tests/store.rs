@@ -40,21 +40,6 @@ fn toasts_keep_the_last_three_and_expire() {
 }
 
 #[test]
-fn a_burst_of_journal_pages_is_one_toast() {
-    let mut t = Toasts::default();
-    t.toast("page one", ToastKind::Journal, 0.0);
-    t.toast("page two", ToastKind::Journal, 1000.0);
-    t.toast("page three", ToastKind::Journal, 2500.0);
-    assert_eq!(
-        texts(&t),
-        ["3 new journal pages. Open the Journal to read them."]
-    );
-    assert_eq!(t.list[0].until, 2500.0 + 9000.0);
-    t.toast("later", ToastKind::Journal, 9000.0);
-    assert_eq!(t.list.len(), 2);
-}
-
-#[test]
 fn toasts_wait_while_held_or_behind_a_dialog() {
     let mut t = Toasts::default();
     t.toast("x", ToastKind::Info, 0.0);

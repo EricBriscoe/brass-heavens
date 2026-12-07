@@ -88,8 +88,6 @@ pub fn clear_saves(store: &impl SaveStore) {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ToastKind {
     Discover,
-    Level,
-    Journal,
     Info,
     Vigil,
     Comet,
@@ -99,8 +97,6 @@ impl ToastKind {
     pub fn class(self) -> &'static str {
         match self {
             ToastKind::Discover => "discover",
-            ToastKind::Level => "level",
-            ToastKind::Journal => "journal",
             ToastKind::Info => "info",
             ToastKind::Vigil => "vigil",
             ToastKind::Comet => "comet",
@@ -117,7 +113,7 @@ pub struct Toast {
     pub kind: ToastKind,
 }
 
-/// At most three toasts; a burst of journal pages is one toast.
+/// At most three toasts.
 #[derive(Clone, Debug)]
 pub struct Toasts {
     pub list: Vec<Toast>,
@@ -127,8 +123,6 @@ pub struct Toasts {
     pub suppressed: bool,
     next_id: u64,
     last_announce: f64,
-    journal_burst: u32,
-    last_journal: f64,
 }
 
 impl Default for Toasts {
@@ -139,8 +133,6 @@ impl Default for Toasts {
             suppressed: false,
             next_id: 1,
             last_announce: -1e9,
-            journal_burst: 0,
-            last_journal: -1e9,
         }
     }
 }
@@ -148,33 +140,11 @@ impl Default for Toasts {
 impl Toasts {
     /// Adds a toast. Returns the text to announce to screen readers (at most one every ten seconds).
     pub fn toast(&mut self, text: &str, kind: ToastKind, now: f64) -> Option<String> {
-        let life = if kind == ToastKind::Journal {
-            9000.0
-        } else {
-            6000.0
-        };
+        let life = 6000.0;
         let announce = (now - self.last_announce > 10_000.0).then(|| {
             self.last_announce = now;
             text.to_string()
         });
-        if kind == ToastKind::Journal
-            && now - self.last_journal < 3000.0
-            && let Some(prev) = self.list.last_mut()
-            && prev.kind == ToastKind::Journal
-        {
-            self.journal_burst += 1;
-            self.last_journal = now;
-            prev.until = now + life;
-            prev.text = format!(
-                "{} new journal pages. Open the Journal to read them.",
-                self.journal_burst
-            );
-            return announce;
-        }
-        if kind == ToastKind::Journal {
-            self.journal_burst = 1;
-            self.last_journal = now;
-        }
         if self.list.len() > 2 {
             self.list.drain(..self.list.len() - 2);
         }

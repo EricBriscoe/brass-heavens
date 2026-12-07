@@ -9,7 +9,7 @@ use brass_engine::commands::{AutoSet, Command};
 use brass_engine::content::economy::econ;
 use brass_engine::content::halls::HALLS;
 use brass_engine::content::spheres::SPHERES;
-use brass_engine::decimal::{js_number_to_string as js, js_round};
+use brass_engine::decimal::js_number_to_string as js;
 use brass_engine::derived::{has, mounts_allowed, period, periods_list, primes_for, tempo};
 use brass_engine::harmonist::{Goal, suggest_one_change};
 use brass_engine::jsmath::{pow, string_to_number};
@@ -88,18 +88,6 @@ pub fn Workbench(#[prop(optional)] in_tab: bool) -> impl IntoView {
     let allowed = Memo::new(move |_| {
         let h = g.hall.get();
         g.read(|s| mounts_allowed(s, h))
-    });
-    let forfeit = Memo::new(move |_| {
-        let h = g.hall.get();
-        g.read(|s| {
-            let lv = live(s);
-            match lv.halls.iter().find(|x| x.hall == h) {
-                Some(cur) if cur.c.full_l != f64::INFINITY && s.beat > 0.0 => {
-                    (s.beat % cur.c.full_l) / cur.c.full_l
-                }
-                _ => 0.0,
-            }
-        })
     });
     let summary = Memo::new(move |_| {
         let h = g.hall.get();
@@ -458,17 +446,6 @@ pub fn Workbench(#[prop(optional)] in_tab: bool) -> impl IntoView {
                     }>"Discard draft"</button>
                 </Show>
             </div>
-            <Show when=move || { forfeit.get() > 0.02 && !queued.get() }>
-                <p class="tiny dim">
-                    {move || {
-                        format!(
-                            "{} now gives up the {}% of the cycle already turned.",
-                            if changed.get() { "Engaging" } else { "Restarting" },
-                            js(js_round(forfeit.get() * 100.0)),
-                        )
-                    }}
-                </p>
-            </Show>
             <Show when=move || vigil_still.get()>
                 <p class="tiny warn">
                     {move || {

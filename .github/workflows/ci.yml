@@ -23,44 +23,14 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
-      - name: Clippy for the Worker as it ships (Wasm)
-        run: cargo clippy -p brass-worker --target wasm32-unknown-unknown --all-targets -- -D warnings
+      - name: Clippy for the browser and the Worker as they ship (Wasm)
+        run: cargo clippy -p brass-game -p brass-admin -p brass-worker --target wasm32-unknown-unknown --all-targets -- -D warnings
       - run: cargo test --workspace
-      - name: Install Trunk 0.22.2
-        run: |
-          mkdir -p "$HOME/.local/bin"
-          curl -sSfL https://github.com/trunk-rs/trunk/releases/download/v0.22.2/trunk-x86_64-unknown-linux-gnu.tar.gz | tar -xz -C "$HOME/.local/bin"
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-      - name: Build the Rust/WASM game and dashboard
-        run: scripts/build-rust.sh dist-rust
 
-  test:
+  # The game, the dashboard and the Worker with its database, end to end on a local `wrangler dev`.
+  e2e:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 26
-          cache: npm
-      - run: npm ci
-      - name: Type-check the game and the Worker
-        run: npm run check -- --threshold warning && npx tsc -p worker
-      - name: Unit tests
-        run: npm test
-      - name: Browser tests (system Chrome, preinstalled on the runner)
-        run: npm run e2e
-      - if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: playwright-results
-          path: test-results/
-          retention-days: 7
-
-  # The Worker, its database and the review dashboard, end to end on a local `wrangler dev`.
-  worker:
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     env:
       WRANGLER_SEND_METRICS: 'false'
     steps:
@@ -72,21 +42,16 @@ jobs:
       - run: npm ci
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
-      - name: Install Trunk 0.22.2
+      - name: Install Trunk 0.22.2 and worker-build
         run: |
           mkdir -p "$HOME/.local/bin"
           curl -sSfL https://github.com/trunk-rs/trunk/releases/download/v0.22.2/trunk-x86_64-unknown-linux-gnu.tar.gz | tar -xz -C "$HOME/.local/bin"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-      - name: Install worker-build
-        run: cargo install worker-build --version ^0.9 --locked
-      # wrangler dev runs this again (wrangler.jsonc's build command), by then with nothing to compile.
-      - name: Build the Rust Worker
-        run: worker-build --release crates/worker
-      - name: Build the game, with the Rust dashboard at /admin/
+          cargo install worker-build --version ^0.9 --locked
+      - name: Build the site (game at /, dashboard at /admin/) and the Worker
         run: |
-          npm run build
-          rm -rf dist/admin
-          (cd crates/admin && trunk build --release --public-url /admin/ --dist ../../dist/admin)
+          scripts/build-rust.sh dist
+          worker-build --release crates/worker
       - name: A throwaway admin token for this run
         run: |
           token="$(openssl rand -hex 24)"
@@ -97,24 +62,24 @@ jobs:
         run: |
           npx wrangler d1 migrations apply brass-heavens-playtest --local
           npx wrangler dev --port 8790 > wrangler.log 2>&1 &
-          for i in $(seq 1 60); do curl -sf -o /dev/null http://localhost:8790/ && exit 0; sleep 1; done
+          for i in $(seq 1 90); do curl -sf -o /dev/null http://localhost:8790/ && exit 0; sleep 1; done
           cat wrangler.log; exit 1
-      - name: Worker and dashboard browser tests
-        run: PW_BASE_URL=http://localhost:8790 npx playwright test tests/e2e/worker.spec.ts tests/e2e/admin-overview.spec.ts
+      - name: Browser tests (system Chrome, preinstalled on the runner)
+        run: PW_BASE_URL=http://localhost:8790 npx playwright test
       - if: failure()
         run: cat wrangler.log
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: worker-playwright-results
+          name: playwright-results
           path: test-results/
           retention-days: 7
 
   deploy:
-    needs: [test, rust, worker]
+    needs: [rust, e2e]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     # One deploy at a time, and never cancel one half-way.
     concurrency:
       group: deploy-production
@@ -143,19 +108,24 @@ jobs:
           cache: npm
       - if: steps.creds.outputs.ok == 'true'
         run: npm ci
-      # wrangler deploy builds the Rust Worker (crates/worker) with worker-build: see wrangler.jsonc.
       - if: steps.creds.outputs.ok == 'true'
         run: rustup toolchain install
       - if: steps.creds.outputs.ok == 'true'
         uses: Swatinem/rust-cache@v2
-      - name: Install worker-build
+      - name: Install Trunk 0.22.2 and worker-build
         if: steps.creds.outputs.ok == 'true'
-        run: cargo install worker-build --version ^0.9 --locked
-      - if: steps.creds.outputs.ok == 'true'
-        run: npm run build
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -sSfL https://github.com/trunk-rs/trunk/releases/download/v0.22.2/trunk-x86_64-unknown-linux-gnu.tar.gz | tar -xz -C "$HOME/.local/bin"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          cargo install worker-build --version ^0.9 --locked
+      - name: Build the site
+        if: steps.creds.outputs.ok == 'true'
+        run: scripts/build-rust.sh dist
       - name: Apply database migrations
         if: steps.creds.outputs.ok == 'true'
         run: npx wrangler d1 migrations apply brass-heavens-playtest --remote
+      # wrangler deploy builds the Rust Worker with worker-build (wrangler.jsonc's build command).
       - name: Deploy the Worker and the game
         if: steps.creds.outputs.ok == 'true'
         run: npx wrangler deploy

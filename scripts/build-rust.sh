@@ -3,7 +3,7 @@
 #   <out>/          the game (crates/game) plus public/ (fonts, icon, manifest, service worker, headers)
 #   <out>/admin/    the playtest review dashboard (crates/admin)
 set -euo pipefail
-out="${1:-dist-rust}"
+out="${1:-dist}"
 root="$(cd "$(dirname "$0")/.." && pwd)"
 case "$out" in /*) ;; *) out="$root/$out" ;; esac
 rm -rf "$out"

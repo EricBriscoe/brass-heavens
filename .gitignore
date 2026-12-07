@@ -11,4 +11,3 @@ playwright-report/
 /target
 /crates/worker/build
 /crates/*/dist
-/dist-rust

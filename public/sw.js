@@ -1,7 +1,7 @@
 // Offline support. Pages are fetched network-first so new versions arrive at once;
 // hashed assets and fonts are cached on first use.
 // v2: v1 could hold API responses and the admin page; activating v2 deletes it.
-const CACHE = 'brass-heavens-v2';
+const CACHE = 'brass-heavens-v3';
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => {

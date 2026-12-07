@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 
 // Runs only against `wrangler dev` (or the live Worker) with the admin token in the environment.
 const token = process.env.ADMIN_TOKEN;
-test.skip(!token || !process.env.PW_BASE_URL, 'needs the Worker and ADMIN_TOKEN');
+test.skip(!token, 'needs ADMIN_TOKEN, the Worker’s admin token (.dev.vars locally)');
 const auth = { authorization: `Bearer ${token}` };
 
 test('worker: a played session reaches the admin API, and can be deleted', async ({ page, request }) => {

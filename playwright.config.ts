@@ -1,11 +1,27 @@
 import { defineConfig } from '@playwright/test';
+import { existsSync, readFileSync } from 'node:fs';
 
-// PW_BASE_URL=https://… runs the same tests against a deployed copy.
+// PW_BASE_URL=https://… runs the same tests against a deployed copy. Without it the tests build the
+// site and start the Worker with a local database (`wrangler dev` builds the Rust Worker itself).
 const remote = process.env.PW_BASE_URL;
+
+// The admin tests sign in with the local Worker's token, kept in the gitignored .dev.vars.
+if (!remote && !process.env.ADMIN_TOKEN && existsSync('.dev.vars')) {
+  const m = /^ADMIN_TOKEN=(.*)$/m.exec(readFileSync('.dev.vars', 'utf8'));
+  if (m) process.env.ADMIN_TOKEN = m[1].trim();
+}
 
 export default defineConfig({
   testDir: 'tests/e2e',
   timeout: 60_000,
-  use: { baseURL: remote ?? 'http://localhost:4317', channel: 'chrome', headless: true, viewport: { width: 1400, height: 900 } },
-  webServer: remote ? undefined : { command: 'npm run build && npx vite preview --port 4317 --strictPort', port: 4317, reuseExistingServer: false, timeout: 120_000 },
+  use: { baseURL: remote ?? 'http://localhost:8790', channel: 'chrome', headless: true, viewport: { width: 1400, height: 900 } },
+  webServer: remote
+    ? undefined
+    : {
+        command:
+          'npm run build && npx wrangler d1 migrations apply brass-heavens-playtest --local && npx wrangler dev --port 8790',
+        port: 8790,
+        reuseExistingServer: false,
+        timeout: 900_000,
+      },
 });

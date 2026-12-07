@@ -4,29 +4,46 @@ An incremental game about a brass orrery. Spheres turn on gear trains; when thei
 simple ratios they ring together, and resonance is what earns. Tune the machine, take Dawn, light
 constellations, open new Halls, and work toward the Great Chord.
 
-It runs in the browser: Svelte 5 and TypeScript, Canvas 2D and Web Audio, served from a Cloudflare
-Worker with static assets. A small playtest API on the same Worker (D1) records how friends play,
-with their consent, so the game can be tuned; the review page with replays is at `/admin/`.
+Everything is Rust compiled to WebAssembly:
+
+| Crate | What |
+|---|---|
+| `crates/engine` | The game's rules: state, tuning, time, prestige, the Harmonist, saves. No I/O. |
+| `crates/game` | The game in the browser: Leptos UI, Canvas 2D orrery, Web Audio, saves, the playtest recorder, and the Harmonist's Web Worker. Built by Trunk. |
+| `crates/admin` | The playtest review dashboard at `/admin/`: players, pacing funnel, growth charts, replays. Built by Trunk. |
+| `crates/worker` | The Cloudflare Worker behind `/api/` (D1): playtest ingest, deletion, and the admin API. Built by worker-build. |
+
+The playtest records how friends play, with their consent, so the game can be tuned.
 
 ## Develop
 
+Needs the Rust toolchain in `rust-toolchain.toml` (installed by `rustup` on first use),
+[Trunk](https://trunkrs.dev) 0.22, `cargo install worker-build --version ^0.9 --locked`, and Node
+for Wrangler and the browser tests.
+
 ```sh
+(cd crates/game && trunk serve)   # the game alone at http://localhost:8080
+scripts/check-rust.sh             # format, lint (native and wasm32), and all Rust tests
 npm ci
-npm run dev        # the game at http://localhost:5173
-npm test           # unit tests (engine, recorder, replay, API validation)
-npm run e2e        # browser tests against a production build (uses installed Chrome)
-npm run bot        # the balance bot: plays the whole game and prints milestone times
+npm run build                     # the site into dist/: the game at /, the dashboard at /admin/
+npm run e2e                       # builds the site, starts the Worker on a local database, runs the browser tests (installed Chrome)
 ```
 
-The playtest API runs locally with `npx wrangler dev` after
-`npx wrangler d1 migrations apply brass-heavens-playtest --local`; put `ADMIN_TOKEN=…` in `.dev.vars`
-(gitignored) for the admin endpoints.
+The local Worker needs `npx wrangler d1 migrations apply brass-heavens-playtest --local` once, and
+`ADMIN_TOKEN=…` in `.dev.vars` (gitignored) for the admin endpoints.
+
+The balance bot plays the real engine and prints when each pacing milestone happens:
+`cargo run -p brass-engine --release --bin bot -- 10` (hours).
+
+Some Rust tests compare against fixtures recorded from the original TypeScript implementation
+(`crates/*/tests/fixtures`). They are frozen data; the TypeScript and the scripts that recorded them
+were last present at commit `de95a17`.
 
 ## Deploy
 
-GitHub Actions runs the type checks, unit tests and browser tests on every push and pull request.
-Pushes to `main` then apply D1 migrations and deploy with Wrangler. The deploy job needs these
-repository secrets:
+GitHub Actions lints and tests the Rust on every push and pull request, then builds the site and
+the Worker and runs the browser tests against them on a local `wrangler dev`. Pushes to `main`
+then apply D1 migrations and deploy with Wrangler. The deploy job needs these repository secrets:
 
 | Secret | What |
 |---|---|
@@ -38,4 +55,4 @@ The admin token is a Worker secret (`wrangler secret put ADMIN_TOKEN`) and is no
 
 ## Design
 
-The design and the implementation plan are in `docs/superpowers/`.
+The design and the implementation plans are in `docs/superpowers/`.

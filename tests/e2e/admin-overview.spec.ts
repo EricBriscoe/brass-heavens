@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 // Runs only against `wrangler dev` (or the live Worker) with the admin token in the environment.
 const token = process.env.ADMIN_TOKEN!;
-test.skip(!token || !process.env.PW_BASE_URL, 'needs the Worker and ADMIN_TOKEN');
+test.skip(!token, 'needs ADMIN_TOKEN, the Worker’s admin token (.dev.vars locally)');
 
 test('admin: the token gate, the players table, the funnel and errors shown as text', async ({ page, request }) => {
   const player = `rust-${Date.now().toString(36)}`;

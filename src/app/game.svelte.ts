@@ -11,6 +11,7 @@ import { invalidate } from '../engine/cache';
 import { createTabLock, type TabLock } from './tablock';
 import { searchInWorker } from './harmonistClient';
 import { setNotation } from './format';
+import { announce } from './ui';
 import '../engine/journalHooks';
 
 const KEY = 'brass-heavens/save';
@@ -20,7 +21,7 @@ const UI_MS = 100;
 const OFFLINE_GAP_SEC = 60;
 
 export type Almanac = AdvanceReport & { awaySec: number; capped: boolean };
-export interface Toast { id: number; text: string; kind: 'discover' | 'level' | 'journal' | 'info' | 'vigil' | 'comet' }
+export interface Toast { id: number; until: number; text: string; kind: 'discover' | 'level' | 'journal' | 'info' | 'vigil' | 'comet' }
 export type Listener = (e: GameEvent) => void;
 
 function loadSave(): { s: GameState; recovered: string | null } {
@@ -62,6 +63,11 @@ class Game {
   private lastSave = 0;
   private lastAuto = 0;
   private toastId = 1;
+  private lastToastAnnounce = -1e9;
+  /** True while keyboard focus is inside the toast region: nothing auto-dismisses. */
+  toastsHeld = false;
+  /** True while a modal dialog is open: toasts wait instead of expiring unseen. */
+  toastsSuppressed = false;
   private journalBurst = 0;
   private lastJournalToast = -1e9;
   private lock: TabLock | null = null;
@@ -142,6 +148,7 @@ class Game {
       this.foreground();
     }
     this.drain();
+    this.pruneToasts(now);
     if (now - this.lastUi > UI_MS) {
       this.lastUi = now;
       this.bump();
@@ -197,20 +204,34 @@ class Game {
   }
 
   toast(text: string, kind: Toast['kind'] = 'info'): void {
+    const now = performance.now();
+    const life = kind === 'journal' ? 9000 : 6000;
+    if (now - this.lastToastAnnounce > 10000) {
+      this.lastToastAnnounce = now;
+      announce(text);
+    }
     const prev = this.toasts[this.toasts.length - 1];
-    if (kind === 'journal' && prev?.kind === 'journal' && performance.now() - this.lastJournalToast < 3000) {
+    if (kind === 'journal' && prev?.kind === 'journal' && now - this.lastJournalToast < 3000) {
       this.journalBurst++;
-      this.lastJournalToast = performance.now();
-      this.toasts = [...this.toasts.slice(0, -1), { ...prev, text: `${this.journalBurst} new journal pages. Open the Journal to read them.` }];
+      this.lastJournalToast = now;
+      this.toasts = [...this.toasts.slice(0, -1), { ...prev, until: now + life, text: `${this.journalBurst} new journal pages. Open the Journal to read them.` }];
       return;
     }
     if (kind === 'journal') {
       this.journalBurst = 1;
-      this.lastJournalToast = performance.now();
+      this.lastJournalToast = now;
     }
-    const t = { id: this.toastId++, text, kind };
-    this.toasts = [...this.toasts.slice(-2), t];
-    setTimeout(() => (this.toasts = this.toasts.filter((x) => x.id !== t.id)), kind === 'journal' ? 9000 : 6000);
+    this.toasts = [...this.toasts.slice(-2), { id: this.toastId++, until: now + life, text, kind }];
+  }
+
+  private pruneToasts(now: number): void {
+    if (!this.toasts.length) return;
+    if (this.toastsHeld || this.toastsSuppressed) {
+      // Keep them until focus leaves or the dialog closes, then give them two more seconds.
+      for (const t of this.toasts) if (t.until < now + 2000) t.until = now + 2000;
+      return;
+    }
+    if (this.toasts.some((t) => t.until <= now)) this.toasts = this.toasts.filter((t) => t.until > now);
   }
 
   crank(): void {

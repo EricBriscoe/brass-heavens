@@ -46,7 +46,8 @@
 <Modal {open} {onclose} title="Settings">
   <div class="grid">
     <label for="set-notation">Numbers</label>
-    <select id="set-notation" value={V.s.settings.notation} onchange={(e) => set('notation', (e.target as HTMLSelectElement).value as Notation)}>
+    <!-- svelte-ignore a11y_autofocus -->
+    <select id="set-notation" autofocus value={V.s.settings.notation} onchange={(e) => set('notation', (e.target as HTMLSelectElement).value as Notation)}>
       <option value="scientific">Scientific (1.50e9)</option>
       <option value="engineering">Engineering (15.0e9)</option>
       <option value="named">Named (1.50 billion)</option>

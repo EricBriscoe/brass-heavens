@@ -174,6 +174,7 @@
 
 {#if dawning}<div class="dawn-wash" aria-hidden="true"></div>{/if}
 <Toasts hidden={modalOpen} />
+<p class="sr-only">Screen reader announcements</p>
 <div id="live-region" class="sr-only" aria-live="polite"></div>
 
 <Settings open={settingsOpen} onclose={() => (settingsOpen = false)} />
@@ -184,7 +185,8 @@
   <p>The Night ends. You gain <span class="num light">{fmt(dawnGain(V.s))} Starlight</span> for tonight’s brightest chord, <span class="num">{fmtLog(V.s.brightest)}</span>, and its star returns to the sky.</p>
   <p class="small dim">Reset: Lumen, spheres, mass, escapements, depth and wheels. Kept: Starlight, the Firmament, the Codex and its Insight, the journal.</p>
   <div class="actions">
-    <button onclick={() => (dawnOpen = false)}>Not yet</button>
+<!-- svelte-ignore a11y_autofocus -->
+    <button autofocus onclick={() => (dawnOpen = false)}>Not yet</button>
     <button class="primary" disabled={!canDawn(V.s)} onclick={takeDawn}>Take the Dawn</button>
   </div>
 </Modal>
@@ -192,19 +194,26 @@
 <Modal open={!!confirmState} onclose={() => (confirmState = null)} title="Are you sure?">
   <p>{confirmState?.text}</p>
   <div class="actions">
-    <button onclick={() => (confirmState = null)}>Cancel</button>
+<!-- svelte-ignore a11y_autofocus -->
+    <button autofocus onclick={() => (confirmState = null)}>Cancel</button>
     <button class="primary" onclick={() => { confirmState?.run(); confirmState = null; }}>{confirmState?.ok}</button>
   </div>
 </Modal>
 
 <Modal open={G.otherTab} onclose={() => {}} dismissable={false} title="The orrery is running in another tab">
   <p>Only one tab can run and save the game at a time, so this one has paused.</p>
-  <div class="actions"><button class="primary" onclick={() => G.takeOver()}>Play here instead</button></div>
+  <div class="actions">
+    <!-- svelte-ignore a11y_autofocus -->
+    <button class="primary" autofocus onclick={() => G.takeOver()}>Play here instead</button>
+  </div>
 </Modal>
 
 <Modal open={!!G.message} onclose={() => (G.message = null)} title="A note about your save">
   <p>{G.message}</p>
-  <form method="dialog" class="actions"><button>Understood</button></form>
+  <form method="dialog" class="actions">
+    <!-- svelte-ignore a11y_autofocus -->
+    <button autofocus>Understood</button>
+  </form>
 </Modal>
 
 <style>

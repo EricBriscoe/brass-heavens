@@ -69,3 +69,29 @@ test('a bad import leaves the game untouched', async ({ page }) => {
   await page.getByRole('button', { name: 'Close' }).click();
   await expect(page.getByLabel('Lumen')).toHaveText('3');
 });
+
+test('a focused toast stays until dismissed, then focus goes back', async ({ page }) => {
+  await page.goto('/');
+  const crank = page.getByRole('button', { name: 'Turn the crank' });
+  await crank.click();
+  const region = page.getByRole('region', { name: 'Notifications' });
+  await expect(region.getByText('Journal I.')).toBeVisible();
+  await region.getByRole('button', { name: 'Dismiss notification' }).focus();
+  await page.waitForTimeout(10_000); // past the 9 s journal lifetime
+  await expect(region.getByText('Journal I.')).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(region.getByText('Journal I.')).toHaveCount(0);
+  await expect(crank).toBeFocused();
+});
+
+test('Esc cannot close the other-tab notice', async ({ context }) => {
+  const a = await context.newPage();
+  await a.goto('/');
+  const b = await context.newPage();
+  await b.goto('/');
+  const notice = b.getByRole('dialog', { name: 'The orrery is running in another tab' });
+  await expect(notice).toBeVisible();
+  await b.keyboard.press('Escape');
+  await b.keyboard.press('Escape');
+  await expect(notice).toBeVisible();
+});

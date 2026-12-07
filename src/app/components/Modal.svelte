@@ -22,8 +22,11 @@
   aria-labelledby={id}
   closedby={dismissable ? 'any' : 'none'}
   oncancel={(e) => { if (!dismissable) e.preventDefault(); }}
-  onclose={onclose}
+  onclose={() => {
+    if (!dismissable && open) dlg.showModal();
+    else onclose();
+  }}
 >
-  <h2 id={id}>{title}</h2>
+  <h1 id={id}>{title}</h1>
   {@render children()}
 </dialog>

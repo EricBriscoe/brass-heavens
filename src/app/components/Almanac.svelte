@@ -20,7 +20,10 @@
       </tbody>
     </table>
     {#if a.capped}<p class="small">Wind a longer mainspring (the Escapement constellation, or Perpetual Motion) to keep it running longer.</p>{/if}
-    <form method="dialog" class="actions"><button class="ink">Back to the bench</button></form>
+    <form method="dialog" class="actions">
+      <!-- svelte-ignore a11y_autofocus -->
+      <button class="ink" autofocus>Back to the bench</button>
+    </form>
   {/if}
 </Modal>
 

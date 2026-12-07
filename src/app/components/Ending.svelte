@@ -10,7 +10,10 @@
   <p class="small">All seventy-nine resonances sounded at once, across four Halls. The dome is open and the sky is full.</p>
   <p class="small">Thank you for staying to listen. The orrery runs on; your statistics and an engraved plate of the final tuning are waiting.</p>
   <p class="tiny credits">Brass Heavens. Design, code and words made for this game. Typefaces: IM Fell English (Igino Marini), Alegreya Sans (Huerta Tipográfica).</p>
-  <form method="dialog" class="actions"><button class="ink">Keep listening</button></form>
+  <form method="dialog" class="actions">
+    <!-- svelte-ignore a11y_autofocus -->
+    <button class="ink" autofocus>Keep listening</button>
+  </form>
 </Modal>
 
 <style>

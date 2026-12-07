@@ -1,0 +1,82 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - name: Type-check the game and the Worker
+        run: npm run check -- --threshold warning && npx tsc -p worker
+      - name: Unit tests
+        run: npm test
+      - name: Browser tests (system Chrome, preinstalled on the runner)
+        run: npm run e2e
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results
+          path: test-results/
+          retention-days: 7
+
+  deploy:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # One deploy at a time, and never cancel one half-way.
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      # The live URL is kept as a secret so it is masked in these public logs.
+      GAME_URL: ${{ secrets.GAME_URL }}
+    steps:
+      - name: Check Cloudflare credentials
+        id: creds
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::warning::CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID is not set; skipping the deploy."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.creds.outputs.ok == 'true'
+        uses: actions/checkout@v5
+      - if: steps.creds.outputs.ok == 'true'
+        uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          cache: npm
+      - if: steps.creds.outputs.ok == 'true'
+        run: npm ci
+      - if: steps.creds.outputs.ok == 'true'
+        run: npm run build
+      - name: Apply database migrations
+        if: steps.creds.outputs.ok == 'true'
+        run: npx wrangler d1 migrations apply brass-heavens-playtest --remote
+      - name: Deploy the Worker and the game
+        if: steps.creds.outputs.ok == 'true'
+        run: npx wrangler deploy
+      - name: Smoke-test the live game
+        if: steps.creds.outputs.ok == 'true' && env.GAME_URL != ''
+        run: PW_BASE_URL="$GAME_URL" npx playwright test tests/e2e/smoke.spec.ts

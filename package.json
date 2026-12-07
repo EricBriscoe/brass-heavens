@@ -11,7 +11,8 @@
     "test": "vitest run",
     "bot": "vite-node sim/bot.ts",
     "e2e": "playwright test",
-    "deploy": "npm run build && wrangler deploy"
+    "deploy": "npm run build && wrangler deploy",
+    "check:worker": "tsc -p worker"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",

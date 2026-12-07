@@ -39,3 +39,33 @@ test('phone width shows the orrery and the panels', async ({ browser }) => {
   await expect(page.getByRole('tab', { name: 'Works' })).toBeVisible();
   await page.screenshot({ path: 'test-results/phone.png', fullPage: true });
 });
+
+test('a corrupt save falls back to the newest backup and says so', async ({ page }) => {
+  await page.goto('/');
+  for (let i = 0; i < 5; i++) await page.getByRole('button', { name: 'Turn the crank' }).click();
+  await page.reload(); // pagehide saves
+  const good = await page.evaluate(() => localStorage.getItem('brass-heavens/save')!);
+  // Before the app's scripts run on the next load, damage the primary save and keep a good backup.
+  await page.addInitScript((g) => {
+    if (sessionStorage.getItem('corrupted')) return;
+    sessionStorage.setItem('corrupted', '1');
+    localStorage.setItem('brass-heavens/save', '{"version":1,"garbage');
+    localStorage.setItem('brass-heavens/backup-1', g);
+  }, good);
+  await page.reload();
+  await expect(page.getByText('newest backup was loaded')).toBeVisible();
+  await page.getByRole('button', { name: 'Understood' }).click();
+  await expect(page.getByLabel('Lumen')).toHaveText('5');
+  expect(await page.evaluate(() => localStorage.getItem('brass-heavens/damaged'))).toContain('garbage');
+});
+
+test('a bad import leaves the game untouched', async ({ page }) => {
+  await page.goto('/');
+  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Turn the crank' }).click();
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByLabel('Paste a save to import it').fill('BH1:not a save at all');
+  await page.getByRole('button', { name: 'Import save' }).click();
+  await expect(page.getByText('could not be read, so nothing was changed')).toBeVisible();
+  await page.getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByLabel('Lumen')).toHaveText('3');
+});

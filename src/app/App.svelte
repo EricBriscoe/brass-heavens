@@ -33,6 +33,7 @@
   let settingsOpen = $state(false);
   let dawnOpen = $state(false);
   let endingOpen = $state(false);
+  let dawning = $state(false);
   let confirmState = $state<{ text: string; ok: string; run: () => void } | null>(null);
   const intro = $derived(!V.s.works.mainspring && V.s.dawns === 0 && V.s.precessions === 0);
   const unread = $derived(JOURNAL.filter((p) => V.s.journal[p.id] !== undefined).length - V.s.journalSeen);
@@ -63,6 +64,8 @@
   function takeDawn() {
     const g = dawnGain(G.s);
     if (G.act((st) => dawn(st))) {
+      dawning = true;
+      setTimeout(() => (dawning = false), 2600);
       G.toast(`Dawn. +${fmt(g)} Starlight. A star returns to the sky.`, 'discover');
       announce(`Dawn taken. ${g} Starlight.`);
     }
@@ -169,6 +172,7 @@
   </div>
 {/if}
 
+{#if dawning}<div class="dawn-wash" aria-hidden="true"></div>{/if}
 <Toasts hidden={modalOpen} />
 <div id="live-region" class="sr-only" aria-live="polite"></div>
 
@@ -204,5 +208,9 @@
 </Modal>
 
 <style>
+  .dawn-wash { position: fixed; inset: 0; pointer-events: none; z-index: 30; background: radial-gradient(ellipse at 50% 110%, rgba(240, 160, 140, 0.55), rgba(240, 207, 106, 0.25) 45%, rgba(14, 22, 40, 0) 75%); mix-blend-mode: screen; animation: dawn 2.6s ease-in-out forwards; }
+  @keyframes dawn { 0% { opacity: 0; } 35% { opacity: 1; } 100% { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .dawn-wash { display: none; } }
+  :global(:root.reduce-motion) .dawn-wash { display: none; }
   .sound { position: fixed; left: 50%; transform: translateX(-50%); top: 4.2rem; z-index: 15; background: var(--night-2); border: 1px solid var(--brass); padding: 0.6rem 0.8rem; display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; max-width: min(30rem, 92vw); }
 </style>

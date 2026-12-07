@@ -116,5 +116,5 @@
   .halls { position: absolute; right: 1rem; top: 0.7rem; display: flex; gap: 0.3rem; }
   .halls button[aria-selected='true'] { border-color: var(--brass); color: var(--light); }
   .tip { position: absolute; background: var(--paper); color: var(--ink); padding: 0.3rem 0.5rem; max-width: 18rem; pointer-events: none; font-family: var(--display); }
-  @media (max-width: 760px) { .intro { font-size: 1.3rem; } }
+  @media (max-width: 760px) { .intro { font-size: 1.3rem; } .halls { top: auto; bottom: 3.6rem; right: 1rem; } }
 </style>

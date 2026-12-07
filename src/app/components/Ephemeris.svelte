@@ -4,10 +4,19 @@
   import { EphemerisRenderer } from '../../render/ephemeris';
   import { compileHall } from '../../engine/live';
   import { draftChanged } from '../../engine/actions';
+  import { live } from '../../engine/live';
+  import { tempo } from '../../engine/derived';
+  import { fmtTime } from '../format';
 
   let canvas: HTMLCanvasElement;
   const V = $derived(G.view);
   const fog = $derived(V.s.vigil === 'fog');
+  const line = $derived.by(() => {
+    const hl = live(V.s).halls.find((h) => h.hall === G.hall);
+    const t = tempo(V.s);
+    if (!hl || hl.c.n < 2 || hl.c.fullL === Infinity || !(t > 0)) return '';
+    return `Grand Conjunction every ${hl.c.fullL} beats. Next in ${fmtTime((hl.c.fullL - (V.s.beat % hl.c.fullL)) / t)}.`;
+  });
   onMount(() => {
     const r = new EphemerisRenderer(canvas);
     let raf = 0;
@@ -29,6 +38,7 @@
 
 <section class="eph" aria-label="Ephemeris: upcoming chimes">
   <canvas bind:this={canvas} aria-hidden="true" class:hidden={fog}></canvas>
+  <p class="line small">{line}</p>
   {#if fog}<p class="fog dim">Fog: the Ephemeris is dark tonight. Tune by ear and eye.</p>{/if}
 </section>
 
@@ -37,5 +47,10 @@
   canvas { width: 100%; height: 100%; display: block; }
   .hidden { visibility: hidden; }
   .fog { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--display); margin: 0; }
-  @media (max-width: 760px) { .eph { height: 6rem; } }
+  .line { display: none; margin: 0; padding: 0.45rem 1rem; }
+  @media (max-width: 760px) {
+    .eph { height: auto; }
+    canvas { display: none; }
+    .line { display: block; }
+  }
 </style>

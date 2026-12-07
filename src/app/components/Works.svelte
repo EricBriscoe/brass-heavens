@@ -31,6 +31,22 @@
       out.push({ item: { kind: 'prime3' }, name: 'Gear cutter: 3', desc: 'Cut wheels of three. Opens the Fifth and the Twelfth.' });
     return out;
   });
+  /** Spend on every sphere's mass, always buying the cheapest level next. */
+  function buyAllMass() {
+    G.act((st) => {
+      const items = masses.map((m) => ({ kind: 'mass', hall: m.hall, sphere: m.i }) as BuyItem);
+      for (let n = 0; n < 3000; n++) {
+        let best: BuyItem | null = null;
+        let bestCost = null;
+        for (const it of items) {
+          if (blocker(st, it)) continue;
+          const c = costOf(st, it);
+          if (!bestCost || c.lt(bestCost)) { best = it; bestCost = c; }
+        }
+        if (!best || !buy(st, best)) break;
+      }
+    });
+  }
   function blockerVisible(hi: number, i: number): boolean {
     const b = blocker(V.s, { kind: 'sphere', hall: hi, sphere: i });
     return b !== 'Not yet discovered' && !(firstNight && i === 1 && !V.s.works.mainspring);
@@ -62,7 +78,7 @@
   </ul>
 
   {#if masses.length && V.s.works.mainspring}
-    <h2 class="mt">Mass</h2>
+    <div class="spread mt"><h2>Mass</h2>{#if masses.length > 1}<button onclick={buyAllMass}>Buy all mass</button>{/if}</div>
     <p class="tiny dim">A lone sphere earns its mass every beat, on average. Mass doubles every {has(V.s, 'f.assay') ? 20 : 25} levels.</p>
     {#if has(V.s, 'a.apprentice')}
       <label class="row small"><input type="checkbox" checked={V.s.auto.mass} onchange={() => G.act((st) => (st.auto.mass = !st.auto.mass))} /> The Apprentice buys mass (only while a level costs a quarter of your Lumen or less)</label>

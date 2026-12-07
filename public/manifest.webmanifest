@@ -1,0 +1,10 @@
+{
+  "name": "Brass Heavens",
+  "short_name": "Brass Heavens",
+  "description": "An orrery you tune by ear.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0e1628",
+  "theme_color": "#0e1628",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

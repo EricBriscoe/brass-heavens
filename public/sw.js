@@ -1,6 +1,7 @@
 // Offline support. Pages are fetched network-first so new versions arrive at once;
 // hashed assets and fonts are cached on first use.
-const CACHE = 'brass-heavens-v1';
+// v2: v1 could hold API responses and the admin page; activating v2 deletes it.
+const CACHE = 'brass-heavens-v2';
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => {
@@ -11,13 +12,19 @@ self.addEventListener('activate', (e) => {
 
 self.addEventListener('fetch', (e) => {
   const req = e.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
+  const url = new URL(req.url);
+  // The API (playtest data, admin) always goes to the network and is never stored.
+  if (req.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/')) return;
   if (req.mode === 'navigate') {
+    // Only the game's own page is kept for offline play; other pages (the admin page) go to the network.
+    if (url.pathname !== '/' && url.pathname !== '/index.html') return;
     e.respondWith(
       fetch(req)
         .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put('/', copy));
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE).then((c) => c.put('/', copy));
+          }
           return res;
         })
         .catch(() => caches.match('/')),

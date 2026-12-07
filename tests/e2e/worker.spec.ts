@@ -29,3 +29,20 @@ test('worker: a played session reaches the admin API, and can be deleted', async
   expect((await request.post('/api/forget', { data: { player } })).status()).toBe(200);
   expect((await request.get(`/api/admin/player/${player}`, { headers: auth })).status()).toBe(404);
 });
+
+test('worker: the service worker never caches the API, and the admin page never replaces the offline game', async ({ page, request }) => {
+  await page.goto('/');
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload(); // now controlled by the service worker
+  const count = () => page.evaluate(async (h) => (await (await fetch('/api/admin/overview', { headers: h })).json()).players.length, auth);
+  const before = await count();
+  const id = `sw-test-${Date.now()}`;
+  const batch = { v: 1, player: id, session: `${id}-s`, build: 't', recs: [{ i: `${id}.1`, k: 'ui', at: Date.now(), gt: 0, d: {} }] };
+  expect((await request.post('/api/ingest', { data: batch })).status()).toBe(200);
+  expect(await count()).toBe(before + 1);
+  expect(await page.evaluate(async () => (await (await caches.open((await caches.keys())[0])).keys()).filter((r) => r.url.includes('/api/')).length)).toBe(0);
+  await page.goto('/admin/');
+  const offline = await page.evaluate(async () => (await (await caches.match('/'))?.text()) ?? '');
+  expect(offline).not.toContain('Playtest review');
+  await request.post('/api/forget', { data: { player: id } });
+});

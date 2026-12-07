@@ -129,6 +129,22 @@ jobs:
       - name: Deploy the Worker and the game
         if: steps.creds.outputs.ok == 'true'
         run: npx wrangler deploy
+      # A new version takes a few seconds to reach every edge; until then a page can pair the old
+      # index.html with this build's files. Smoke-test only once the live page names this build.
+      - name: Wait for the live site to serve this build
+        if: steps.creds.outputs.ok == 'true' && env.GAME_URL != ''
+        run: |
+          want=$(grep -o 'brass-game-[0-9a-f]*_bg.wasm' dist/index.html | head -1)
+          for i in $(seq 1 36); do
+            got=$(curl -s "$GAME_URL/" | grep -o 'brass-game-[0-9a-f]*_bg.wasm' | head -1)
+            if [ "$got" = "$want" ]; then
+              sleep 10 # and a little longer, for the edges that answered last
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::The live site still serves ${got:-nothing recognisable}, not $want, three minutes after the deploy."
+          exit 1
       - name: Smoke-test the live game
         if: steps.creds.outputs.ok == 'true' && env.GAME_URL != ''
         run: PW_BASE_URL="$GAME_URL" npx playwright test tests/e2e/smoke.spec.ts

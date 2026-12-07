@@ -69,3 +69,10 @@ code { color: var(--light); }
 .player .scroll.tall { max-height: 34rem; }
 .player tr.flag td { color: var(--warn); }
 .player .right { text-align: right; align-items: flex-end; }
+
+/* Replay (Replay.svelte) */
+.replay .cols { display: grid; grid-template-columns: minmax(260px, 420px) 1fr; gap: 1rem; align-items: start; }
+@media (max-width: 760px) { .replay .cols { grid-template-columns: 1fr; } }
+.replay .stage { aspect-ratio: 1; border: 1px solid var(--rule); background: var(--night); }
+.replay canvas { width: 100%; height: 100%; display: block; }
+.replay input[type='range'] { width: 100%; accent-color: var(--brass); }

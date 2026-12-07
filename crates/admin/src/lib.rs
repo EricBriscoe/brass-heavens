@@ -9,4 +9,6 @@ pub mod funnel;
 pub mod js;
 pub mod player;
 pub mod replay;
+pub mod replay_view;
+pub mod stage;
 pub mod ui;

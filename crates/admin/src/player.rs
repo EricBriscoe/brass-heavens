@@ -1,12 +1,14 @@
 //! One player's page: who they are, how their play grew, their snapshots and what they did.
 
-use crate::api::{PlayerDetail, parse};
+use crate::api::{EventRow, PlayerDetail, parse};
 use crate::chart::{Mark, Pt};
 use crate::chart_view::LineChart;
 use crate::client::{self, ApiError};
 use crate::describe::describe;
 use crate::funnel::PACING;
 use crate::js;
+use crate::replay::{build_timeline, pos_of};
+use crate::replay_view::Replay;
 use crate::ui::local_time;
 use brass_game::format::fmt_time;
 use leptos::html::Dialog;
@@ -68,10 +70,15 @@ fn fmt_log_y(y: f64) -> String {
 
 /// Saves fetched for this page, by snapshot id.
 #[derive(Clone, Copy)]
-struct Saves(StoredValue<HashMap<String, String>>);
+pub struct Saves(StoredValue<HashMap<String, String>>);
 
 impl Saves {
-    async fn get(self, snap: &str) -> Result<String, ApiError> {
+    /// A save already fetched.
+    pub fn cached(self, snap: &str) -> Option<String> {
+        self.0.with_value(|m| m.get(snap).cloned())
+    }
+
+    pub async fn get(self, snap: &str) -> Result<String, ApiError> {
         if let Some(s) = self.0.with_value(|m| m.get(snap).cloned()) {
             return Ok(s);
         }
@@ -85,7 +92,7 @@ impl Saves {
 }
 
 /// Open a save in a non-saving, non-recording copy of the game in a new tab.
-fn open_sandbox(save: &str) {
+pub fn open_sandbox(save: &str) {
     let Some(w) = web_sys::window() else { return };
     if let Ok(Some(ls)) = w.local_storage() {
         let _ = ls.set_item(SANDBOX_KEY, save);
@@ -185,6 +192,24 @@ fn Detail(id: String, d: PlayerDetail, saves: Saves, confirm: NodeRef<Dialog>) -
         })
         .collect();
     let last_metric = metrics.last().cloned();
+    // Metrics extend the last stretch of the replay to the last thing the player did.
+    let mut all_events = d.events.clone();
+    all_events.extend(d.metrics.iter().enumerate().map(|(i, m)| EventRow {
+        id: format!("m{i}"),
+        session_id: String::new(),
+        kind: "metric".into(),
+        at: m.at,
+        gt: m.gt,
+        data: None,
+    }));
+    let tl = build_timeline(&d.snapshots, &all_events);
+    let tl2 = StoredValue::new(tl.clone());
+    // A jump the replay should make (position, and a counter so the same place can be asked twice).
+    let jump = RwSignal::new(None::<(f64, u64)>);
+    let jump_to = move |at: f64, gt: f64| {
+        let p = tl2.with_value(|tl| pos_of(tl, at, gt));
+        jump.update(|j| *j = Some((p, j.map_or(0, |x| x.1 + 1))));
+    };
     let device: Option<Map<String, Value>> = parse(d.player.device.as_deref());
     let device_line = format!(
         "{}{}",
@@ -246,6 +271,8 @@ fn Detail(id: String, d: PlayerDetail, saves: Saves, confirm: NodeRef<Dialog>) -
             </div>
         </header>
 
+        <Replay tl=tl saves=saves jump_to=jump />
+
         <section aria-labelledby="growth">
             <h3 id="growth">"Growth"</h3>
             <div class="charts">
@@ -261,6 +288,7 @@ fn Detail(id: String, d: PlayerDetail, saves: Saves, confirm: NodeRef<Dialog>) -
                 <tbody>
                     {d.snapshots.iter().rev().map(|sn| {
                         let sid = sn.id.clone();
+                        let (at, gt) = (sn.at, sn.gt);
                         view! {
                             <tr>
                                 <td>{local_time(sn.at)}</td>
@@ -268,6 +296,7 @@ fn Detail(id: String, d: PlayerDetail, saves: Saves, confirm: NodeRef<Dialog>) -
                                 <td class="num">{format!("{} · {}", opt(sn.night), opt(sn.age))}</td>
                                 <td class="num">{fmt_time(sn.play.unwrap_or(0.0))}</td>
                                 <td class="row">
+                                    <button on:click=move |_| jump_to(at, gt)>"Replay from here"</button>
                                     <button on:click=move |_| {
                                         let sid = sid.clone();
                                         spawn_local(async move { if let Ok(s) = saves.get(&sid).await { open_sandbox(&s); } });
@@ -286,14 +315,18 @@ fn Detail(id: String, d: PlayerDetail, saves: Saves, confirm: NodeRef<Dialog>) -
                 {filters.into_iter().map(|(k, s)| view! { <label class="row"><input type="checkbox" bind:checked=s />" "{k}</label> }).collect_view()}
             </fieldset>
             <div class="scroll tall"><table>
-                <thead><tr><th scope="col">"When"</th><th scope="col">"Game time"</th><th scope="col">"What"</th></tr></thead>
+                <thead><tr><th scope="col">"When"</th><th scope="col">"Game time"</th><th scope="col">"What"</th><th scope="col"><span class="sr-only">"Replay"</span></th></tr></thead>
                 <tbody>
-                    {move || log.with(|l| l.iter().take(limit.get()).map(|e| view! {
-                        <tr class:flag={e.kind == "flag" || e.kind == "err"}>
-                            <td class="small">{local_clock(e.at)}</td>
-                            <td class="num small">{fmt_time(e.gt)}</td>
-                            <td>{describe(&e.kind, e.data.as_deref())}</td>
-                        </tr>
+                    {move || log.with(|l| l.iter().take(limit.get()).map(|e| {
+                        let (at, gt) = (e.at, e.gt);
+                        view! {
+                            <tr class:flag={e.kind == "flag" || e.kind == "err"}>
+                                <td class="small">{local_clock(e.at)}</td>
+                                <td class="num small">{fmt_time(e.gt)}</td>
+                                <td>{describe(&e.kind, e.data.as_deref())}</td>
+                                <td><button class="link" on:click=move |_| jump_to(at, gt)>"Replay here"</button></td>
+                            </tr>
+                        }
                     }).collect_view())}
                 </tbody>
             </table></div>

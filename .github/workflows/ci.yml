@@ -93,8 +93,7 @@ jobs:
           for i in $(seq 1 60); do curl -sf -o /dev/null http://localhost:8790/ && exit 0; sleep 1; done
           cat wrangler.log; exit 1
       - name: Worker and dashboard browser tests
-        # The replay test waits for the Rust replay viewer.
-        run: PW_BASE_URL=http://localhost:8790 npx playwright test tests/e2e/worker.spec.ts tests/e2e/admin-overview.spec.ts --grep-invert "replay draws"
+        run: PW_BASE_URL=http://localhost:8790 npx playwright test tests/e2e/worker.spec.ts tests/e2e/admin-overview.spec.ts
       - if: failure()
         run: cat wrangler.log
       - if: failure()

@@ -18,17 +18,12 @@ self.addEventListener('fetch', (e) => {
   if (req.mode === 'navigate') {
     // Only the game's own page is kept for offline play; other pages (the admin page) go to the network.
     if (url.pathname !== '/' && url.pathname !== '/index.html') return;
-    e.respondWith(
-      fetch(req)
-        .then((res) => {
-          if (res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE).then((c) => c.put('/', copy));
-          }
-          return res;
-        })
-        .catch(() => caches.match('/')),
-    );
+    e.respondWith(networkFirst(req, '/'));
+    return;
+  }
+  // The Harmonist's worker files keep their names across versions, so they must not be served stale.
+  if (url.pathname.startsWith('/harmonist-worker')) {
+    e.respondWith(networkFirst(req, req));
     return;
   }
   e.respondWith(
@@ -45,3 +40,16 @@ self.addEventListener('fetch', (e) => {
     ),
   );
 });
+
+/** The network's answer, kept for offline use; the kept copy only when the network fails. */
+function networkFirst(req, key) {
+  return fetch(req)
+    .then((res) => {
+      if (res.ok) {
+        const copy = res.clone();
+        caches.open(CACHE).then((c) => c.put(key, copy));
+      }
+      return res;
+    })
+    .catch(() => caches.match(key));
+}

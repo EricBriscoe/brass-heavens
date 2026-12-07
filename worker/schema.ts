@@ -1,7 +1,7 @@
 /** Validation for the playtest API. Pure: runs in the Worker and in unit tests. */
 
 export const MAX_BODY = 256 * 1024;
-export const MAX_RECS = 2000;
+export const MAX_RECS = 500;
 
 export interface Rec { i: string; k: string; at: number; gt: number; d?: unknown }
 export interface Batch {

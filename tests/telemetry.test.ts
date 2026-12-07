@@ -81,3 +81,28 @@ describe('playtest recorder', () => {
     expect(sent(bodies).map((x) => x.k)).toEqual(['act']);
   });
 });
+
+describe('playtest recorder limits (security review)', () => {
+  it('sends at most 500 records per batch', async () => {
+    const { r, bodies } = harness();
+    for (let i = 0; i < 1200; i++) r.record('act', { c: 'crank' }, i);
+    await r.flush();
+    expect(JSON.parse(bodies[0]).recs.length).toBeLessThanOrEqual(500);
+  });
+  it('settled() waits for a send already in flight', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((res) => (release = res));
+    let done = false;
+    const r = createRecorder({
+      send: async () => { await gate; done = true; return true; },
+      now: () => 0,
+      store: { load: () => [], save: () => {} },
+      meta: () => ({ player: 'p1', session: 's1', build: 'test' }),
+    });
+    r.record('act', {}, 0);
+    void r.flush();
+    const settled = r.settled().then(() => done);
+    release();
+    expect(await settled).toBe(true);
+  });
+});

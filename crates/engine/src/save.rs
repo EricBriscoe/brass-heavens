@@ -3,8 +3,7 @@
 //! strings, non-finite numbers as `{"$n":"-Infinity"}`.
 
 use crate::decimal::Decimal;
-use crate::js::{Json, json_string_tagged, parse_json};
-use crate::jsmath::string_to_number;
+use crate::js::{Json, json_string_tagged, parse_json, revive_numbers};
 use crate::state::{
     AutoSettings, GameState, HallState, HarmonistGoal, Notation, Record, ReducedMotion, ResState,
     SAVE_VERSION, Settings, SphereSlot, Star, Stats, Works, new_game,
@@ -197,22 +196,6 @@ fn to_json(s: &GameState) -> Json {
 
 pub fn serialize(s: &GameState) -> String {
     json_string_tagged(&to_json(s))
-}
-
-/// The `JSON.parse` reviver: `{"$n": "..."}` (and nothing else) becomes `Number("...")`.
-fn revive(v: &mut Json) {
-    match v {
-        Json::Arr(a) => a.iter_mut().for_each(revive),
-        Json::Obj(kv) => {
-            kv.iter_mut().for_each(|(_, x)| revive(x));
-            if let [(k, Json::Str(n))] = kv.as_slice()
-                && k == "$n"
-            {
-                *v = Json::Num(string_to_number(n));
-            }
-        }
-        _ => {}
-    }
 }
 
 /// Copy known keys from raw onto base; plain objects are merged one level deep.
@@ -511,7 +494,7 @@ fn read_state(
 /// on; keys the game does not know are dropped.
 pub fn deserialize(text: &str) -> Result<GameState, SaveError> {
     let mut raw = parse_json(text).map_err(SaveError)?;
-    revive(&mut raw);
+    revive_numbers(&mut raw);
     let version = match raw.get("version") {
         Some(Json::Num(v)) if raw.is_obj() => *v,
         _ => return Err(SaveError("Not a Brass Heavens save.".into())),

@@ -148,6 +148,23 @@ pub fn json_string_tagged(v: &Json) -> String {
     out
 }
 
+/// The save format's `JSON.parse` reviver: an object that is exactly `{"$n": "<text>"}` becomes
+/// `Number("<text>")` (how saves write Infinity and NaN).
+pub fn revive_numbers(v: &mut Json) {
+    match v {
+        Json::Arr(a) => a.iter_mut().for_each(revive_numbers),
+        Json::Obj(kv) => {
+            kv.iter_mut().for_each(|(_, x)| revive_numbers(x));
+            if let [(k, Json::Str(n))] = kv.as_slice()
+                && k == "$n"
+            {
+                *v = Json::Num(crate::jsmath::string_to_number(n));
+            }
+        }
+        _ => {}
+    }
+}
+
 /// `JSON.parse(s)`; the error carries serde_json's message.
 pub fn parse_json(s: &str) -> Result<Json, String> {
     serde_json::from_str::<Json>(s).map_err(|e| e.to_string())

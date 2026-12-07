@@ -175,7 +175,7 @@ pub fn OrreryPanel() -> impl IntoView {
                 }
             });
             browser::every_frame(move |now| {
-                if !alive.load(Ordering::Relaxed) {
+                if !alive.load(Ordering::Relaxed) || crate::game::crashed() {
                     return false;
                 }
                 if let Ok(mut r) = renderer.try_borrow_mut()

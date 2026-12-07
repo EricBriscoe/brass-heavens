@@ -28,6 +28,27 @@ pub const CRANK_RUN_MS: f64 = 1000.0;
 pub const SNAP_EVERY_PLAY_SEC: f64 = 300.0;
 pub const METRIC_EVERY_MS: f64 = 30_000.0;
 pub const FLUSH_EVERY_MS: f64 = 10_000.0;
+
+/// Which errors a page reports: each distinct message once, and at most [`ErrorGate::MAX`], so a
+/// failure that repeats every frame cannot crowd the player's real records out of the upload queue.
+#[derive(Default)]
+pub struct ErrorGate {
+    seen: Vec<String>,
+}
+
+impl ErrorGate {
+    pub const MAX: usize = 20;
+
+    /// Whether to report this error (and remember it).
+    pub fn admit(&mut self, msg: &str) -> bool {
+        let key = slice_utf16(msg, 200);
+        if self.seen.len() >= Self::MAX || self.seen.contains(&key) {
+            return false;
+        }
+        self.seen.push(key);
+        true
+    }
+}
 const SNAP_AFTER: [&str; 5] = ["dawn", "precess", "startVigil", "buyHall", "buyAxiom"];
 
 /// What the recorder needs to know about the game.

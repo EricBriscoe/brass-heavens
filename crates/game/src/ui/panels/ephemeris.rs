@@ -65,7 +65,7 @@ pub fn Ephemeris() -> impl IntoView {
             let mut ghost_label = "";
             let mut last_draft = 0.0;
             browser::every_frame(move |now| {
-                if !alive.load(Ordering::Relaxed) {
+                if !alive.load(Ordering::Relaxed) || crate::game::crashed() {
                     return false;
                 }
                 let hall = g.hall.get_untracked();

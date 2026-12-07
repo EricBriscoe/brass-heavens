@@ -38,3 +38,31 @@ test('a failure inside the game stops it plainly: the player is told to reload, 
     .poll(() => sent.some((b) => b.includes('"k":"err"') && b.includes('transient failure')), { timeout: 30_000 })
     .toBe(true);
 });
+
+test('after a failure the stopped game stays stopped: Escape keeps the notice, and the page goes quiet', async ({ page }) => {
+  await page.route('**/api/ingest', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }));
+  await page.goto('/');
+  const crank = page.getByRole('button', { name: 'Turn the crank' });
+  for (let i = 0; i < 16; i++) await crank.click();
+  await page.locator('li', { hasText: 'Mainspring' }).getByRole('button', { name: 'Buy' }).click();
+  await expect(page.getByText('beats a second')).toBeVisible(); // the Ephemeris is drawing now
+  await page.evaluate(() => {
+    const real = Date.now;
+    let once = true;
+    Date.now = () => {
+      if (once) {
+        once = false;
+        throw new Error('transient failure');
+      }
+      return real();
+    };
+  });
+  const alert = page.getByRole('alert').filter({ hasText: 'The orrery stopped' });
+  await expect(alert).toBeVisible({ timeout: 5_000 });
+  await page.keyboard.press('Escape');
+  await expect(alert).toBeVisible();
+  let errors = 0;
+  page.on('pageerror', () => errors++);
+  await page.waitForTimeout(2_000);
+  expect(errors, 'errors thrown in the 2 s after the game stopped').toBeLessThan(5);
+});

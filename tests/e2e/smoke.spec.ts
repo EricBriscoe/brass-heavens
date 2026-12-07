@@ -126,6 +126,19 @@ for (const [name, viewport] of [['desktop', { width: 1400, height: 900 }], ['pho
   });
 }
 
+test('a tab whose frames stopped (as in the background) saves the time its state is at, so the time away is not lost', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('/');
+  await windMainspring(page);
+  // No frames run while ten minutes pass, as for a hidden tab; then the tab saves (closing, or taken over).
+  const t0 = await page.evaluate(() => Date.now());
+  await page.clock.pauseAt(t0 + 500);
+  await page.clock.setSystemTime(t0 + 500 + 600_000);
+  await hide(page);
+  const lag = await page.evaluate(() => Date.now() - JSON.parse(localStorage.getItem('brass-heavens/save')!).savedAt);
+  expect(lag, 'the save is stamped with the time its state reflects').toBeGreaterThan(590_000);
+});
+
 test('phone width shows the orrery and the panels', async ({ browser }) => {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await page.goto('/');

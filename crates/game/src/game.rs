@@ -8,7 +8,7 @@ use crate::crank_governor::{CrankGovernor, GovernorOpts, GovernorStats, Press, S
 use crate::format::{js_to_fixed, set_notation};
 use crate::helpers::rate_log;
 use crate::pacing::newly_reached;
-use crate::playtest::{FLUSH_EVERY_MS, GameView, METRIC_EVERY_MS, Playtest, jnum};
+use crate::playtest::{ErrorGate, FLUSH_EVERY_MS, GameView, METRIC_EVERY_MS, Playtest, jnum};
 use crate::saveguard::{KeyValue, SaveGuard};
 use crate::store::{SAVE_KEYS, SaveStore, ToastKind, Toasts, clear_saves, load_save, write_save};
 use crate::tablock::{LockMsg, TabLock};
@@ -145,6 +145,7 @@ struct Game {
     harmony_sig: String,
     save_count: u64,
     error_shown: bool,
+    errors: ErrorGate,
     pt: Playtest<Local>,
     recording: bool,
     frames: u32,
@@ -248,6 +249,7 @@ impl Store {
                 harmony_sig: String::new(),
                 save_count: 0,
                 error_shown: false,
+                errors: ErrorGate::default(),
                 pt,
                 recording: false,
                 frames: 0,
@@ -377,7 +379,7 @@ impl Store {
         }
         let first = with_mut(|g| {
             let gt = g.s.clock;
-            if g.recording {
+            if g.recording && g.errors.admit(msg) {
                 g.pt.error(place, msg, stack, BUILD, browser::now(), gt);
             }
             !std::mem::replace(&mut g.error_shown, true)
@@ -946,8 +948,15 @@ impl Store {
                 g.pt.error(&field("where"), &msg, "", BUILD, now, gt);
             }
         });
-        browser::every(METRIC_EVERY_MS as i32, move || with_mut(|g| g.metric()));
+        browser::every(METRIC_EVERY_MS as i32, move || {
+            if !crashed() {
+                with_mut(|g| g.metric())
+            }
+        });
         browser::every(FLUSH_EVERY_MS as i32, move || {
+            if crashed() {
+                return;
+            }
             with_mut(|g| {
                 let now = browser::now();
                 let replaced = g.generation != g.seen_gen;
@@ -1107,7 +1116,9 @@ impl Game {
         if !self.guard.can_write() {
             return Save::Stale;
         }
-        self.s.saved_at = browser::now();
+        // The time the state is at: the last frame's. A hidden tab gets no frames, so its state can
+        // be behind the clock; the next load then catches up the difference instead of losing it.
+        self.s.saved_at = self.last_wall;
         let text = serialize(&self.s);
         let count = self.save_count;
         self.save_count += 1;
@@ -1211,6 +1222,13 @@ fn show_crash() {
     let _ = alert.append_child(&text);
     let _ = alert.append_child(&button);
     let _ = dialog.append_child(&alert);
+    // Escape (or a phone's back gesture) must not dismiss it: the game behind it has stopped.
+    let keep =
+        wasm_bindgen::closure::Closure::<dyn FnMut(web_sys::Event)>::new(|e: web_sys::Event| {
+            e.prevent_default()
+        });
+    let _ = dialog.add_event_listener_with_callback("cancel", keep.as_ref().unchecked_ref());
+    keep.forget();
     let _ = body.append_child(&dialog);
     if let Ok(d) = dialog.dyn_into::<web_sys::HtmlDialogElement>() {
         let _ = d.show_modal();

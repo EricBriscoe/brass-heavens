@@ -295,3 +295,28 @@ fn a_name_is_kept_to_forty_characters() {
     assert_eq!(p.name.chars().count(), 40);
     assert_eq!(m.get(KEYS.name), Some(p.name.clone()));
 }
+
+#[test]
+fn an_error_that_repeats_is_reported_once_and_a_storm_is_capped() {
+    use brass_game::playtest::ErrorGate;
+    let mut gate = ErrorGate::default();
+    assert!(gate.admit("panicked at index out of bounds"));
+    for _ in 0..100 {
+        assert!(
+            !gate.admit("panicked at index out of bounds"),
+            "a repeat every frame is not reported again"
+        );
+    }
+    assert!(gate.admit("RuntimeError: unreachable"));
+    let mut admitted = 2;
+    for i in 0..100 {
+        if gate.admit(&format!("error number {i}")) {
+            admitted += 1;
+        }
+    }
+    assert_eq!(
+        admitted,
+        ErrorGate::MAX,
+        "at most MAX distinct errors per page"
+    );
+}

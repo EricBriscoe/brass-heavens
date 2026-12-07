@@ -11,7 +11,7 @@ use brass_engine::content::halls::HALLS;
 use brass_engine::content::spheres::SPHERES;
 use brass_engine::decimal::js_number_to_string as js;
 use brass_engine::derived::{has, mounts_allowed, period, periods_list, primes_for, tempo};
-use brass_engine::harmonist::{Goal, suggest_one_change};
+use brass_engine::harmonist::Goal;
 use brass_engine::jsmath::{pow, string_to_number};
 use brass_engine::live::{compile_hall, live};
 use brass_engine::resonance::res_by_key;
@@ -153,7 +153,6 @@ pub fn Workbench(#[prop(optional)] in_tab: bool) -> impl IntoView {
         })
     });
 
-    let suggestion = RwSignal::new(None::<String>);
     let goal = RwSignal::new("income");
     let max_cycle_min = RwSignal::new(Some(10.0));
 
@@ -168,31 +167,6 @@ pub fn Workbench(#[prop(optional)] in_tab: bool) -> impl IntoView {
             opts[((k + dir + len) % len) as usize]
         });
         g.cmd(Command::SetGear { h, i, slot, p }, Src::Player);
-        suggestion.set(None);
-    };
-    let suggest = move |_| {
-        g.ui("suggest", json!({}));
-        let h = g.hall.get_untracked();
-        let Some(r) = g.peek(|s| suggest_one_change(s, h)) else {
-            suggestion.set(Some("No single change improves this draft.".into()));
-            return;
-        };
-        g.cmd(
-            Command::SetDraftPeriod {
-                h,
-                i: r.sphere,
-                p: r.period,
-            },
-            Src::Player,
-        );
-        let text = format!(
-            "Moved {} to period {}: about ×{} income.",
-            SPHERES[r.sphere].name,
-            js(r.period),
-            js_to_fixed(r.gain, 2)
-        );
-        announce(&text);
-        suggestion.set(Some(text));
     };
     let do_engage = move |_| {
         if g.cmd(Command::Engage, Src::Player) {
@@ -457,24 +431,21 @@ pub fn Workbench(#[prop(optional)] in_tab: bool) -> impl IntoView {
                 </p>
             </Show>
 
-            <Show when=move || !fog.get()>
+            // Tuning is the player's puzzle; the Harmonist, once bought, is the help.
+            <Show when=move || { !fog.get() && harm_level.get() > 0 }>
                 <hr class="rule" />
                 <div class="buttons">
-                    <button on:click=suggest>"Suggest one change"</button>
-                    <Show when=move || { harm_level.get() > 0 }>
-                        <button disabled=move || g.harmonist_busy.get() on:click=ask_harmonist>
-                            {move || {
-                                if g.harmonist_busy.get() {
-                                    "The Harmonist is thinking…"
-                                } else {
-                                    "Ask the Harmonist"
-                                }
-                            }}
-                        </button>
-                    </Show>
+                    <button disabled=move || g.harmonist_busy.get() on:click=ask_harmonist>
+                        {move || {
+                            if g.harmonist_busy.get() {
+                                "The Harmonist is thinking…"
+                            } else {
+                                "Ask the Harmonist"
+                            }
+                        }}
+                    </button>
                 </div>
-                <Show when=move || { harm_level.get() > 0 }>
-                    <div class="row small harm">
+                <div class="row small harm">
                         <label>
                             "Aim for "
                             <select on:change=move |e| {
@@ -503,8 +474,8 @@ pub fn Workbench(#[prop(optional)] in_tab: bool) -> impl IntoView {
                             />
                             " min cycles"
                         </label>
-                    </div>
-                    <Show when=move || { harm_level.get() == 3 }>
+                </div>
+                <Show when=move || { harm_level.get() == 3 }>
                         <label class="row small">
                             <input
                                 type="checkbox"
@@ -516,9 +487,7 @@ pub fn Workbench(#[prop(optional)] in_tab: bool) -> impl IntoView {
                             />
                             " Let the Harmonist retune and engage on its own"
                         </label>
-                    </Show>
                 </Show>
-                {move || suggestion.get().map(|s| view! { <p class="small">{s}</p> })}
             </Show>
         </aside>
     }

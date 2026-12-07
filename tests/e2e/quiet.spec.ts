@@ -58,3 +58,12 @@ test('Auto-Dawn takes the Dawn without a notification', async ({ context }) => {
   expect(starlight, 'the Dawn was taken').toBeGreaterThan(0);
   expect(said.filter((x) => CHATTER.test(x))).toEqual([]);
 });
+
+test('the Workbench has no free one-step solver: tuning is by hand, or by the Harmonist once bought', async ({ context }) => {
+  const page = await seeded(context, fourSpheres);
+  await page.goto('/');
+  const bench = page.locator('aside[aria-labelledby="wb-title"]');
+  await expect(bench.getByRole('button', { name: 'Restart the cycle' })).toBeVisible();
+  await expect(bench.getByRole('button', { name: /Suggest/ })).toHaveCount(0);
+  await expect(bench.locator('hr.rule + .buttons')).toHaveCount(0); // no divider above an empty row
+});

@@ -1,0 +1,9 @@
+[package]
+name = "brass-admin"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+brass-engine = { path = "../engine" }

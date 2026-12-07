@@ -1,0 +1,12 @@
+[package]
+name = "brass-engine"
+description = "Brass Heavens game engine: deterministic simulation, saves and commands"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+lz-str.workspace = true

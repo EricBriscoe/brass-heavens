@@ -1,0 +1,20 @@
+[workspace]
+resolver = "3"
+members = ["crates/engine", "crates/game", "crates/admin", "crates/worker"]
+
+[workspace.package]
+edition = "2024"
+version = "0.1.0"
+publish = false
+license = "UNLICENSED"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+lz-str = "0.2"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"

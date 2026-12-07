@@ -24,12 +24,19 @@ fn main() {
     handle.forget();
     store.start();
     if !store.sandbox && !cfg!(debug_assertions) {
-        let win: web_sys::EventTarget = browser::window().into();
-        browser::listen::<web_sys::Event>(&win, "load", |_| {
+        // After the page's load, so the worker's precache doesn't compete with it. The Wasm can
+        // finish starting after that event has already fired, so check before waiting for it.
+        let register = || {
             let _ = browser::window()
                 .navigator()
                 .service_worker()
                 .register("/sw.js");
-        });
+        };
+        if browser::document().ready_state() == "complete" {
+            register();
+        } else {
+            let win: web_sys::EventTarget = browser::window().into();
+            browser::listen::<web_sys::Event>(&win, "load", move |_| register());
+        }
     }
 }

@@ -1,0 +1,3 @@
+# Leptos views are type-erased in the browser builds: ~13% less Wasm for the game, no visible cost.
+[target.wasm32-unknown-unknown]
+rustflags = ["--cfg", "erase_components"]

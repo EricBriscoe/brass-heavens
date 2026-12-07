@@ -180,7 +180,7 @@ interface Case {
   body?: string | { prefix: string; repeat: string; n: number; suffix: string };
   textThrows?: boolean;
   token?: string;
-  limits?: { INGEST_LIMIT?: Limit; ADMIN_LIMIT?: Limit };
+  limits?: { INGEST_LIMIT?: Limit; INGEST_IP_LIMIT?: Limit; ADMIN_LIMIT?: Limit };
   results?: unknown[];
   first?: unknown;
   dbThrows?: boolean;
@@ -228,7 +228,7 @@ async function run(c: Case) {
       return c.first ?? null;
     },
   });
-  const limiter = (name: 'INGEST_LIMIT' | 'ADMIN_LIMIT') => ({
+  const limiter = (name: 'INGEST_LIMIT' | 'INGEST_IP_LIMIT' | 'ADMIN_LIMIT') => ({
     async limit({ key }: { key: string }) {
       calls.push(['limit', name, key]);
       if (c.limits?.[name] === 'throw') throw new Error('limiter down');
@@ -247,6 +247,7 @@ async function run(c: Case) {
     ASSETS: { fetch: async () => (calls.push(['assets']), new Response('asset')) },
     ADMIN_TOKEN: c.token,
     INGEST_LIMIT: limiter('INGEST_LIMIT'),
+    INGEST_IP_LIMIT: limiter('INGEST_IP_LIMIT'),
     ADMIN_LIMIT: limiter('ADMIN_LIMIT'),
   };
   const body = bodyText(c.body);
@@ -261,8 +262,18 @@ async function run(c: Case) {
       return body;
     },
   };
-  const { now, error } = { now: Date.now, error: console.error };
-  Date.now = () => c.now ?? 1_800_000_000_000;
+  // The clock, for Date.now() and for new Date() alike.
+  const { RealDate, error } = { RealDate: Date, error: console.error };
+  const clock = c.now ?? 1_800_000_000_000;
+  globalThis.Date = class extends RealDate {
+    constructor(...args: unknown[]) {
+      if (args.length === 0) super(clock);
+      else super(...(args as [number]));
+    }
+    static now() {
+      return clock;
+    }
+  } as DateConstructor;
   console.error = () => calls.push(['logged']);
   try {
     const res: Response = await (worker as unknown as { fetch(r: unknown, e: unknown): Promise<Response> }).fetch(req, env);
@@ -272,7 +283,7 @@ async function run(c: Case) {
     const seen = Object.fromEntries(['content-length', 'cf-connecting-ip', 'authorization'].map((h) => [h, headers.get(h)]).filter(([, v]) => v !== null));
     return { ...c, headers: seen, pathname: new URL(req.url).pathname, status: assets ? 'assets' : res.status, response: await res.text(), calls: calls.filter((x) => (x as string[])[0] !== 'assets') };
   } finally {
-    Date.now = now;
+    globalThis.Date = RealDate;
     console.error = error;
   }
 }
@@ -296,8 +307,32 @@ add({ name: 'body read fails', method: 'POST', pathname: '/api/ingest', textThro
 add({ name: 'ingest rate-limited', method: 'POST', pathname: '/api/ingest', body: ok, limits: { INGEST_LIMIT: 'block' } });
 add({ name: 'ingest limiter throws', method: 'POST', pathname: '/api/ingest', body: ok, limits: { INGEST_LIMIT: 'throw' } });
 add({ name: 'ingest D1 fails', method: 'POST', pathname: '/api/ingest', body: ok, dbThrows: true });
-// 2 + n statements: one batch up to 398 records, then batches of 400.
-for (const n of [1, 397, 398, 399, 2000, 2001]) {
+// Both limiters are asked; either can refuse.
+for (const [a, b] of [['block', 'pass'], ['pass', 'block'], ['block', 'block'], ['throw', 'pass'], ['pass', 'throw'], ['throw', 'throw'], ['block', 'throw']] as const)
+  add({ name: `ingest limits ${a}/${b}`, method: 'POST', pathname: '/api/ingest', body: ok, headers: { 'cf-connecting-ip': '198.51.100.7' }, limits: { INGEST_LIMIT: a, INGEST_IP_LIMIT: b } });
+for (const ip of ['', '2001:db8::1', ' 203.0.113.9 '])
+  add({ name: `ingest from ip ${JSON.stringify(ip)}`, method: 'POST', pathname: '/api/ingest', body: ok, headers: { 'cf-connecting-ip': ip } });
+// The day comes from the clock; out of range, toISOString throws.
+for (const now of [0, 1.5, -1, 951782400000, 8.64e15, -8.64e15, 8.64e15 + 1, 253402300800000, -62198755200000, 1e21])
+  add({ name: `ingest at ${now}`, method: 'POST', pathname: '/api/ingest', body: ok, now });
+// admit: tombstones, the daily quota and the per-player ceilings, at and past each edge.
+const okBytes = ok.length;
+const admitCase = (name: string, results: unknown[]) => add({ name: `admit ${name}`, method: 'POST', pathname: '/api/ingest', body: ok, results });
+admitCase('tombstone', [[{ 1: 1 }]]);
+admitCase('tombstone and quota', [[{ 1: 1 }], [{ recs: 150_000, bytes: 0 }]]);
+for (const recs of [149_999, 150_000, '5', '150000', null, true, 1e300, -1e300, 'x'])
+  admitCase(`quota recs ${recs}`, [[], [{ recs, bytes: 0 }]]);
+for (const bytes of [300 * 1024 * 1024 - okBytes, 300 * 1024 * 1024 - okBytes + 1, String(300 * 1024 * 1024), null])
+  admitCase(`quota bytes ${bytes}`, [[], [{ recs: 0, bytes }]]);
+admitCase('quota rows beyond the first', [[], [{ recs: 0, bytes: 0 }, { recs: 1e9, bytes: 1e12 }]]);
+for (const n of [199_999, 200_000, '200000', '0x30d40', null, 'lots', true, [200_000], 1e300])
+  admitCase(`player events ${JSON.stringify(n)}`, [[], [], [{ n }]]);
+admitCase('player events, no n', [[], [], [{ m: 1e9 }]]);
+for (const n of [40 * 1024 * 1024 - okBytes, 40 * 1024 * 1024 - okBytes + 1, null])
+  admitCase(`player snapshot bytes ${n}`, [[], [], [], [{ n }]]);
+admitCase('quota before ceilings', [[], [{ recs: 150_000, bytes: 0 }], [{ n: 1e9 }]]);
+// 3 + n statements: one batch up to 397 records, then batches of 400; at most 500 records.
+for (const n of [1, 396, 397, 398, 499, 500, 501]) {
   const rec = '{"i":"r","k":"ui","at":1,"gt":0.5}';
   add({ name: `${n} records`, method: 'POST', pathname: '/api/ingest', body: { prefix: '{"v":1,"player":"p","session":"s","recs":[', repeat: rec + ',', n: n - 1, suffix: rec + ']}' } });
 }
@@ -332,7 +367,15 @@ add({ name: 'admin D1 fails', method: 'GET', pathname: '/api/admin/overview', to
 for (let n = 0; n < 500; n++) {
   const body = chance(0.08) ? mutate(rbatch()) : rbatch();
   // `now` travels through JSON, which cannot carry -0.
-  if (body.isWellFormed()) add({ name: `ingest #${n}`, method: 'POST', pathname: '/api/ingest', body, now: chance(0.9) ? 1_800_000_000_000 + n : pick([0, 1.5, 1e21]), limits: chance(0.05) ? { INGEST_LIMIT: 'block' } : {} });
+  const admitRows = () => [chance(0.05) ? [{ 1: 1 }] : [], chance(0.5) ? [] : [{ recs: int(150_010), bytes: chance(0.9) ? int(1e6) : 300 * 1024 * 1024 - int(3000) }], [{ n: chance(0.9) ? int(1000) : 199_990 + int(20) }], chance(0.3) ? [] : [{ n: int(41 * 1024 * 1024) }]];
+  if (body.isWellFormed())
+    add({
+      name: `ingest #${n}`, method: 'POST', pathname: '/api/ingest', body,
+      now: chance(0.9) ? 1_800_000_000_000 + n * 86_399_999 : pick([0, 1.5, 1e21]),
+      headers: chance(0.3) ? { 'cf-connecting-ip': pick(['203.0.113.9', '2001:db8::1', '']) } : {},
+      limits: chance(0.05) ? { INGEST_LIMIT: 'block' } : chance(0.05) ? { INGEST_IP_LIMIT: pick(['block', 'throw'] as const) } : {},
+      results: chance(0.5) ? admitRows() : undefined,
+    });
 }
 for (let n = 0; n < 200; n++) {
   const valid = ws() + ser(new Entries([['player', chance(0.7) ? `p-${hex(8)}` : rid()], ...(chance(0.3) ? [[rkey(), rval(1)] as [string, unknown]] : [])])) + ws();

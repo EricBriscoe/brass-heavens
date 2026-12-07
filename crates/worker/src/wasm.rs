@@ -2,6 +2,8 @@
 //! decoded into Rust, so `JSON.stringify` prints them exactly as the TypeScript Worker did, and
 //! errors are the JavaScript errors themselves.
 
+use std::future::Future;
+
 use worker::Env;
 use worker::js_sys::{self, Array, Object, Reflect};
 use worker::wasm_bindgen::prelude::wasm_bindgen;
@@ -12,6 +14,13 @@ use worker::worker_sys::{D1Database, D1PreparedStatement, Fetcher, RateLimiter};
 
 use crate::api::{self, Body, Host, Limiter, Outcome, Param, Stmt};
 use crate::js::JsStr;
+
+#[wasm_bindgen(wasm_bindgen = ::worker::wasm_bindgen)]
+extern "C" {
+    /// The global `Number(v)`.
+    #[wasm_bindgen(js_name = Number)]
+    fn number(v: &JsValue) -> f64;
+}
 
 /// `env[name]`.
 fn binding(env: &Env, name: &str) -> JsValue {
@@ -70,12 +79,18 @@ impl Host for Runtime<'_> {
             .unwrap_or_default())
     }
 
-    async fn limit(&self, limiter: Limiter, key: &str) -> Result<bool, JsValue> {
-        let options = Object::new();
-        Reflect::set(&options, &"key".into(), &key.into())?;
-        let limiter: RateLimiter = binding(self.env, limiter.binding()).unchecked_into();
-        let outcome = JsFuture::from(limiter.limit(options)?).await?;
-        Ok(Reflect::get(&outcome, &"success".into())?.is_truthy())
+    fn limit(&self, limiter: Limiter, key: &str) -> impl Future<Output = Result<bool, JsValue>> {
+        // The binding is called now, so two limits can be in flight at once (`Promise.all`).
+        let started = (|| {
+            let options = Object::new();
+            Reflect::set(&options, &"key".into(), &key.into())?;
+            let limiter: RateLimiter = binding(self.env, limiter.binding()).unchecked_into();
+            Ok::<_, JsValue>(JsFuture::from(limiter.limit(options)?))
+        })();
+        async move {
+            let outcome = started?.await?;
+            Ok(Reflect::get(&outcome, &"success".into())?.is_truthy())
+        }
     }
 
     fn admin_token(&self) -> Option<String> {
@@ -125,6 +140,22 @@ impl Host for Runtime<'_> {
 
     fn truthy(&self, v: &JsValue) -> bool {
         v.is_truthy()
+    }
+
+    fn nullish(&self, v: &JsValue) -> bool {
+        v.is_null_or_undefined()
+    }
+
+    fn get(&self, row: &JsValue, key: &str) -> JsValue {
+        Reflect::get(row, &key.into()).unwrap_or(JsValue::UNDEFINED)
+    }
+
+    fn number(&self, v: &JsValue) -> f64 {
+        number(v)
+    }
+
+    fn sum_exceeds(&self, v: &JsValue, n: f64, limit: f64) -> bool {
+        (v + &JsValue::from_f64(n)).gt(&JsValue::from_f64(limit))
     }
 
     fn object(&self, fields: Vec<(&'static str, JsValue)>) -> JsValue {

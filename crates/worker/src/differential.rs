@@ -199,6 +199,7 @@ fn mock(c: &Obj) -> Mock {
     m.token = c.get("token").map(|t| text(Some(t)));
     m.now = c.get("now").map_or(1.8e12, |n| num(Some(n)));
     m.ingest_limit = limit(c, "INGEST_LIMIT");
+    m.ip_limit = limit(c, "INGEST_IP_LIMIT");
     m.admin_limit = limit(c, "ADMIN_LIMIT");
     m.results = c
         .get("results")

@@ -36,6 +36,7 @@ pub struct Mock {
     pub token: Option<String>,
     pub now: f64,
     pub ingest_limit: Limit,
+    pub ip_limit: Limit,
     pub admin_limit: Limit,
     /// The `results` of each statement D1 runs, in order; an empty array once these run out.
     pub results: RefCell<VecDeque<Json>>,
@@ -95,17 +96,19 @@ impl Host for Mock {
         self.body.clone().unwrap_or(Ok(String::new()))
     }
 
-    async fn limit(&self, limiter: Limiter, key: &str) -> Result<bool, String> {
+    fn limit(&self, limiter: Limiter, key: &str) -> impl Future<Output = Result<bool, String>> {
+        // Asked now, answered when awaited: like a binding call that returns a promise.
         self.call(Call::Limit(limiter, key.into()));
-        match if limiter == Limiter::Ingest {
-            self.ingest_limit
-        } else {
-            self.admin_limit
-        } {
+        let answer = match limiter {
+            Limiter::Ingest => self.ingest_limit,
+            Limiter::IngestIp => self.ip_limit,
+            Limiter::Admin => self.admin_limit,
+        };
+        std::future::ready(match answer {
             Limit::Pass => Ok(true),
             Limit::Block => Ok(false),
             Limit::Throw => Err("Error: limiter down".into()),
-        }
+        })
     }
 
     fn admin_token(&self) -> Option<String> {
@@ -161,6 +164,36 @@ impl Host for Mock {
             Json::Num(x) => !(x.is_nan() || *x == 0.0),
             Json::Str(s) => !s.is_empty(),
             Json::Arr(_) | Json::Obj(_) => true,
+        }
+    }
+
+    fn nullish(&self, v: &Json) -> bool {
+        *v == Json::Null
+    }
+
+    /// A missing property reads as `null` here (JSON has no `undefined`).
+    fn get(&self, row: &Json, key: &str) -> Json {
+        match row {
+            Json::Obj(o) => o.get(key).cloned().unwrap_or(Json::Null),
+            _ => Json::Null,
+        }
+    }
+
+    fn number(&self, v: &Json) -> f64 {
+        js::to_number(Some(v)).unwrap_or(f64::NAN)
+    }
+
+    fn sum_exceeds(&self, v: &Json, n: f64, limit: f64) -> bool {
+        match v {
+            Json::Null => n > limit,
+            Json::Bool(b) => f64::from(u8::from(*b)) + n > limit,
+            Json::Num(x) => x + n > limit,
+            // A string (or an object, through its string) concatenates; `>` then reads it back.
+            other => {
+                let mut sum = js::to_string(other).unwrap_or_default();
+                sum.0.extend(js::number_to_string(n).encode_utf16());
+                js::string_to_number(&sum) > limit
+            }
         }
     }
 

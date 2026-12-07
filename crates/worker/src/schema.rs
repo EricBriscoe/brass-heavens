@@ -3,7 +3,7 @@
 use crate::js::{self, JsStr, Json, Obj};
 
 pub const MAX_BODY: usize = 256 * 1024;
-pub const MAX_RECS: usize = 2000;
+pub const MAX_RECS: usize = 500;
 
 /// One telemetry record: `{ i, k, at, gt, d? }`.
 #[derive(Debug, PartialEq)]
@@ -416,5 +416,21 @@ mod tests {
             Some("secret-token-123")
         ));
         assert!(check_admin(Some("Bearer tökén"), Some("tökén")));
+    }
+
+    #[test]
+    fn rejects_batches_over_500_records() {
+        // tests/worker.test.ts: "ingest limits (security review)".
+        let recs = |n: usize| -> Vec<serde_json::Value> {
+            (0..n)
+                .map(|n| json!({ "i": format!("s.{n}"), "k": "act", "at": 1, "gt": 0, "d": {} }))
+                .collect()
+        };
+        let body = |n| {
+            json!({ "v": 1, "player": "player-1", "session": "s", "build": "b", "recs": recs(n) })
+                .to_string()
+        };
+        assert_eq!(parse_batch(&body(501)).err(), Some("bad records"));
+        assert_eq!(parse_batch(&body(500)).map(|b| b.recs.len()), Ok(500));
     }
 }

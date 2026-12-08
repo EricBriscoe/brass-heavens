@@ -1,14 +1,19 @@
 //! A sphere's period on the Workbench. ◀ and ▶ (or the arrow keys) step through the periods that
 //! can be cut; the number opens the whole list, where each period shows what it would ring with the
-//! rest of the draft. Every change rings the new chord.
+//! rest of the draft. A period, and a step button, is green if it would raise the draft's income
+//! and red if it would lower it.
+//! Every change rings the new chord.
 
 use crate::game::{Src, Store};
 use brass_engine::commands::Command;
 use brass_engine::content::spheres::SPHERES;
 use brass_engine::decimal::js_number_to_string as js;
 use brass_engine::derived::{period, period_rings};
+use brass_engine::live::draft_period_gain;
+use brass_engine::state::GameState;
 use leptos::html::{Button, Div, Ul};
 use leptos::prelude::*;
+use std::cmp::Ordering;
 use wasm_bindgen::JsCast;
 
 /// One period in the open list.
@@ -19,6 +24,9 @@ struct Choice {
     now: bool,
     /// (ratio, the other sphere, not yet discovered); None in the Fog, which allows no preview.
     rings: Option<Vec<(String, usize, bool)>>,
+    /// Whether this period would raise (Greater) or lower (Less) the draft's income; None in the
+    /// Fog, for the draft's own period, or for a sphere not mounted in the draft.
+    change: Option<Ordering>,
 }
 
 impl Choice {
@@ -28,6 +36,7 @@ impl Choice {
         if self.now {
             out.push_str(", now");
         }
+        out.push_str(change_words(self.change));
         for (key, j, new) in self.rings.iter().flatten() {
             out.push_str(&format!(", rings {key} with {}", SPHERES[*j].name));
             if *new {
@@ -35,6 +44,31 @@ impl Choice {
             }
         }
         out
+    }
+}
+
+/// log10(1.005): a change smaller than half a percent either way shows as no change.
+const SAME: f64 = 0.002_166_061_756_507_630_4;
+
+/// Whether sphere `i` on period `p` would raise (Greater) or lower (Less) the draft's income; None
+/// when about the same, or when `i` is not mounted in the draft.
+fn change_of(s: &GameState, h: usize, i: usize, p: f64) -> Option<Ordering> {
+    let d = draft_period_gain(s, h, i, p)?;
+    if d > SAME {
+        Some(Ordering::Greater)
+    } else if d < -SAME {
+        Some(Ordering::Less)
+    } else {
+        None
+    }
+}
+
+/// ", more income" or ", less income" for a screen reader.
+fn change_words(c: Option<Ordering>) -> &'static str {
+    match c {
+        Some(Ordering::Greater) => ", more income",
+        Some(Ordering::Less) => ", less income",
+        _ => "",
     }
 }
 
@@ -57,6 +91,15 @@ pub fn PeriodPicker(i: usize, periods: Memo<Vec<f64>>) -> impl IntoView {
     // The nearest listed periods below and above the draft's (which may not be listed itself).
     let shorter = move || periods.with(|ps| ps.iter().rev().find(|&&p| p < draft_p.get()).copied());
     let longer = move || periods.with(|ps| ps.iter().find(|&&p| p > draft_p.get()).copied());
+    // What one step would do to the draft's income (nothing shown in the Fog).
+    let step_change = move |next: Option<f64>| {
+        let p = next?;
+        let h = g.hall.get();
+        g.read(|s| (s.vigil.as_deref() != Some("fog")).then(|| change_of(s, h, i, p)))
+            .flatten()
+    };
+    let shorter_change = Memo::new(move |_| step_change(shorter()));
+    let longer_change = Memo::new(move |_| step_change(longer()));
 
     let open = RwSignal::new(false);
     let active = RwSignal::new(0usize);
@@ -71,12 +114,14 @@ pub fn PeriodPicker(i: usize, periods: Memo<Vec<f64>>) -> impl IntoView {
         let h = g.hall.get();
         let now = live_p.get();
         let ps = periods.get();
+        let cur = draft_p.get();
         g.read(|s| {
             let fog = s.vigil.as_deref() == Some("fog");
             ps.iter()
                 .map(|&p| Choice {
                     p,
                     now: now == Some(p),
+                    change: (!fog && p != cur).then(|| change_of(s, h, i, p)).flatten(),
                     rings: (!fog).then(|| {
                         period_rings(s, h, i, p)
                             .into_iter()
@@ -249,7 +294,9 @@ pub fn PeriodPicker(i: usize, periods: Memo<Vec<f64>>) -> impl IntoView {
         >
             <button
                 class="step"
-                aria-label="Shorter"
+                aria-label=move || format!("Shorter{}", change_words(shorter_change.get()))
+                class:better=move || shorter_change.get() == Some(Ordering::Greater)
+                class:worse=move || shorter_change.get() == Some(Ordering::Less)
                 disabled=move || shorter().is_none()
                 on:click=move |_| {
                     if let Some(p) = shorter() {
@@ -277,7 +324,9 @@ pub fn PeriodPicker(i: usize, periods: Memo<Vec<f64>>) -> impl IntoView {
             </button>
             <button
                 class="step"
-                aria-label="Longer"
+                aria-label=move || format!("Longer{}", change_words(longer_change.get()))
+                class:better=move || longer_change.get() == Some(Ordering::Greater)
+                class:worse=move || longer_change.get() == Some(Ordering::Less)
                 disabled=move || longer().is_none()
                 on:click=move |_| {
                     if let Some(p) = longer() {
@@ -305,6 +354,7 @@ pub fn PeriodPicker(i: usize, periods: Memo<Vec<f64>>) -> impl IntoView {
                             .enumerate()
                             .map(|(k, c)| {
                                 let (p, label, now) = (c.p, c.label(), c.now);
+                                let change = c.change;
                                 view! {
                                     <li
                                         role="option"
@@ -314,6 +364,8 @@ pub fn PeriodPicker(i: usize, periods: Memo<Vec<f64>>) -> impl IntoView {
                                             if draft_p.get() == p { "true" } else { "false" }
                                         }
                                         class:active=move || active.get() == k
+                                        class:better=change == Some(Ordering::Greater)
+                                        class:worse=change == Some(Ordering::Less)
                                         on:mousemove=move |_| {
                                             if active.get_untracked() != k {
                                                 active.set(k);

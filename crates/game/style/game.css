@@ -20,6 +20,8 @@
   --text: #ddd4bf;
   --dim: #9a9484;
   --warn: #e49b84;
+  --good: #8fd18a;
+  --bad: #e5736a;
   --display: 'IM Fell English', Georgia, 'Times New Roman', serif;
   --ui: 'Alegreya Sans', 'Segoe UI', system-ui, sans-serif;
   --glyph: 'Apple Symbols', 'Segoe UI Symbol', 'Noto Sans Symbols 2', 'Noto Sans Symbols', serif;

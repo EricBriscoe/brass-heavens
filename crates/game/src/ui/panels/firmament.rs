@@ -22,6 +22,13 @@ fn sy(n: &NodeDef) -> String {
 pub fn Firmament() -> impl IntoView {
     let g = expect_context::<Store>();
     let sel = RwSignal::new(None::<&'static str>);
+    // The star under the pointer or keyboard focus, whose offer shows in a tooltip beside it.
+    let hover = RwSignal::new(None::<&'static str>);
+    let unhover = move |id: &'static str| {
+        if hover.get_untracked() == Some(id) {
+            hover.set(None);
+        }
+    };
     let lit = move || g.read(|s| s.nodes.len());
 
     let star = move |n: &'static NodeDef| {
@@ -50,6 +57,10 @@ pub fn Firmament() -> impl IntoView {
                 tabindex="0"
                 aria-label=label
                 on:click=move |_| sel.set(Some(id))
+                on:pointerenter=move |_| hover.set(Some(id))
+                on:pointerleave=move |_| unhover(id)
+                on:focus=move |_| hover.set(Some(id))
+                on:blur=move |_| unhover(id)
                 on:keydown=move |e: leptos::ev::KeyboardEvent| {
                     if e.key() == "Enter" || e.key() == " " {
                         e.prevent_default();
@@ -57,7 +68,6 @@ pub fn Firmament() -> impl IntoView {
                     }
                 }
             >
-                <title>{n.name}</title>
                 <circle cx=sx(n) cy=sy(n) r="2.6" />
             </g>
         }
@@ -76,16 +86,58 @@ pub fn Firmament() -> impl IntoView {
             })
             .collect_view();
         let stars = nodes.iter().map(|&n| star(n)).collect_view();
+        // The hovered star's name, cost and offer, beside it and turned inward from the edges.
+        let tip = move || {
+            let n = hover.get().and_then(node_by_id).filter(|n| n.c == c.id)?;
+            let id = n.id;
+            let cost = g.read(|s| {
+                if s.nodes.truthy(id) {
+                    "lit".to_string()
+                } else {
+                    format!("{} ★", js_number_to_string(node_cost(s, id)))
+                }
+            });
+            let tx = if n.x < 0.25 {
+                "-0.6rem"
+            } else if n.x > 0.75 {
+                "calc(-100% + 0.6rem)"
+            } else {
+                "-50%"
+            };
+            let ty = if n.y > 0.5 {
+                "calc(-100% - 1.1rem)"
+            } else {
+                "1.1rem"
+            };
+            Some(view! {
+                <div
+                    class="star-tip"
+                    aria-hidden="true"
+                    style:left=format!("{}%", sx(n))
+                    style:top=format!("{}%", js_number_to_string((n.y * 34.0 + 4.0) / 42.0 * 100.0))
+                    style:transform=format!("translate({tx}, {ty})")
+                >
+                    <div class="spread">
+                        <strong>{n.name}</strong>
+                        <span class="num">{cost}</span>
+                    </div>
+                    <p>{n.desc}</p>
+                </div>
+            })
+        };
         view! {
             <section class="con">
                 <div class="spread">
                     <h3>{c.name}</h3>
                     <span class="tiny dim">{c.blurb}</span>
                 </div>
-                <svg viewBox="0 0 100 42" role="group" aria-label=c.name>
-                    {lines}
-                    {stars}
-                </svg>
+                <div class="sky">
+                    <svg viewBox="0 0 100 42" role="group" aria-label=c.name>
+                        {lines}
+                        {stars}
+                    </svg>
+                    {tip}
+                </div>
             </section>
         }
     };

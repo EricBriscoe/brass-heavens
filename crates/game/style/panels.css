@@ -42,6 +42,15 @@
 .firmament-panel .star.ready circle { stroke: var(--verdigris); stroke-width: 0.8; }
 .firmament-panel .star.lit circle { fill: var(--light); stroke: var(--brass-hi); }
 .firmament-panel .star.sel circle, .firmament-panel .star:focus-visible circle { stroke: var(--light); stroke-width: 1.1; }
+.firmament-panel .sky { position: relative; }
+.firmament-panel .star-tip {
+  position: absolute; z-index: 5; width: max-content; max-width: 16rem; pointer-events: none;
+  background: var(--paper); color: var(--ink); padding: 0.35rem 0.55rem; font-size: 0.85rem;
+  box-shadow: 0 0.3rem 0.9rem rgba(0, 0, 0, 0.45);
+}
+.firmament-panel .star-tip strong { font-family: var(--display); font-weight: 400; font-size: 1rem; }
+.firmament-panel .star-tip .spread { gap: 0.8rem; }
+.firmament-panel .star-tip p { margin: 0.15rem 0 0; }
 .firmament-panel .detail { border-top: 1px solid var(--rule); margin-top: 0.8rem; padding-top: 0.6rem; position: sticky; bottom: 0; background: var(--night); }
 
 /* Vigils */

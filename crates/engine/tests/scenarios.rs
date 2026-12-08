@@ -477,6 +477,11 @@ fn compare(t: &mut Tally, path: &str, want: &Json, got: &Json) {
 
 #[test]
 fn rust_engine_replays_the_typescript_scenarios() {
+    // The fixture predates the rule that a short Night pays only its share of Starlight (it cannot
+    // be regenerated), so replay it with every Night paying in full.
+    let mut econ = brass_engine::content::economy::Econ::default();
+    econ.starlight.full_night_sec = 0.0;
+    brass_engine::content::economy::set_econ(econ).expect("the economy is set before it is read");
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/scenarios.json");
     let mut root = parse_json(&std::fs::read_to_string(path).unwrap()).unwrap();
     revive_numbers(&mut root);

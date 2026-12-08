@@ -6,14 +6,15 @@ use super::panels::*;
 use super::toasts::ToastList;
 use super::{Confirm, ConfirmReq, announce};
 use crate::browser;
-use crate::format::{fmt, fmt_l};
+use crate::format::{fmt, fmt_l, fmt_time};
 use crate::game::{Src, Store};
 use crate::helpers::apply_settings_dom;
 use crate::store::ToastKind;
 use brass_engine::commands::Command;
+use brass_engine::content::economy::econ;
 use brass_engine::content::journal::JOURNAL;
 use brass_engine::content::vigils::vigil_by_id;
-use brass_engine::prestige::{can_dawn, dawn_gain};
+use brass_engine::prestige::{can_dawn, dawn_gain, night_share};
 use brass_engine::resonance::res_by_key;
 use brass_engine::state::GameEvent;
 use leptos::prelude::*;
@@ -355,6 +356,15 @@ pub fn App() -> impl IntoView {
                 <span class="num">{move || fmt_l(g.read(|s| s.brightest))}</span>
                 ", and its star returns to the sky."
             </p>
+            <Show when=move || g.read(night_share) < 1.0>
+                <p class="small">
+                    "A Night pays its full Starlight once it has lasted "
+                    <span class="num">{fmt_time(econ().starlight.full_night_sec)}</span>
+                    "; this one has lasted "
+                    <span class="num">{move || fmt_time(g.read(|s| s.night_time))}</span>
+                    "."
+                </p>
+            </Show>
             <p class="small dim">
                 "Reset: Lumen, spheres, mass, escapements, depth and wheels. Kept: Starlight, the Firmament, the Codex and its Insight, the journal."
             </p>

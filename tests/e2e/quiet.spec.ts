@@ -47,6 +47,7 @@ test('Auto-Dawn takes the Dawn without a notification', async ({ context }) => {
     s.auto.dawnMinStarlight = 1;
     s.flags.dawnOpen = true;
     s.brightest = 40;
+    s.nightTime = 900; // a full Night, so it pays all its Starlight
   });
   await page.goto('/');
   const said = await sayings(page, 3_000);

@@ -33,7 +33,12 @@ pub fn dawn_rate(s: &GameState) -> f64 {
         }
         - st.offset;
     if l >= 0.0 {
-        st.mult * pow(10.0, st.k * l)
+        let auto = if has(s, "a.dawn") {
+            econ().auto_dawn_starlight
+        } else {
+            1.0
+        };
+        st.mult * pow(10.0, st.k * l) * auto
     } else {
         0.0
     }

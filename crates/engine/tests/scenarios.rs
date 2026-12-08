@@ -494,6 +494,7 @@ fn rust_engine_replays_the_typescript_scenarios() {
     econ.comet.lingers = false;
     econ.gold_mass_mult = 100.0;
     econ.great_chord_log = 0.0;
+    econ.auto_dawn_starlight = 1.0;
     econ.deep_mass = 1.0;
     econ.sympathy_insight = 3.0;
     econ.vigil_rewards = brass_engine::content::economy::VigilRewards {

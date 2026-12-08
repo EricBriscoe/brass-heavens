@@ -257,10 +257,10 @@ impl Bot {
         if limit(&self.s) < 12.0 || !self.s.halls[1].owned {
             return;
         }
-        // `WANT`: spheres to buy in each Hall (the ending needs 8 in Glass and 1 in Jet and Gold).
+        // `WANT`: spheres to buy in each Hall.
         let want: Vec<usize> = std::env::var("WANT")
             .map(|w| w.split(',').map(|x| x.parse().expect("WANT")).collect())
-            .unwrap_or_else(|_| vec![10, 8, 1, 1]);
+            .unwrap_or_else(|_| vec![10, 10, 10, 6]);
         for _ in 0..40 {
             let mut bought = false;
             for hi in 1..self.s.halls.len() {
@@ -679,20 +679,19 @@ impl Bot {
         if b.len() < 8 || g.len() < 8 || j.is_empty() || go.is_empty() {
             return false;
         }
-        apply_periods(
-            s,
-            0,
-            &b[b.len() - 8..],
-            &[2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0, 16.0],
-        );
-        apply_periods(
-            s,
-            1,
-            &g[g.len() - 8..],
-            &[1.0, 3.0, 5.0, 7.0, 9.0, 11.0, 13.0, 15.0],
-        );
-        apply_periods(s, 2, &j[j.len() - 1..], &[1.0]);
-        apply_periods(s, 3, &go[go.len() - 1..], &[1.0]);
+        // Brass sounds the evens and Glass the odds, which together hold every resonance; the
+        // spheres left over, and all of Jet and Gold, add mass on the periods that remain.
+        let take = |v: &[usize], n: usize| v[v.len() - n.min(v.len())..].to_vec();
+        const EVENS: [f64; 10] = [2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0, 16.0, 15.0, 13.0];
+        const ODDS: [f64; 10] = [1.0, 3.0, 5.0, 7.0, 9.0, 11.0, 13.0, 15.0, 16.0, 14.0];
+        const HIGH: [f64; 10] = [16.0, 15.0, 14.0, 13.0, 12.0, 11.0, 10.0, 9.0, 8.0, 7.0];
+        let full = std::env::var("ENDGAME_MIN").is_err();
+        let n = |v: &[usize], min: usize, max: usize| if full { v.len().min(max) } else { min };
+        let (nb, ng, nj, ngo) = (n(&b, 8, 10), n(&g, 8, 10), n(&j, 1, 10), n(&go, 1, 6));
+        apply_periods(s, 0, &take(&b, nb), &EVENS[..nb]);
+        apply_periods(s, 1, &take(&g, ng), &ODDS[..ng]);
+        apply_periods(s, 2, &take(&j, nj), &HIGH[..nj]);
+        apply_periods(s, 3, &take(&go, ngo), &HIGH[..ngo]);
         if engage(s) {
             println!(
                 "{} endgame tuning engaged, tempo {}",
@@ -1033,8 +1032,10 @@ fn main() {
         println!("{:>8}  {}  {n}", fmt_t(*t), days(*t));
     }
     println!(
-        "ended: {}  vigil ranks {}  dawns {}  precessions {}  total {} ({})  played {}",
+        "ended: {}  night BC 1e{} age BC 1e{}  vigil ranks {}  dawns {}  precessions {}  total {} ({})  played {}",
         bot.s.ended,
+        js_to_fixed(bot.s.brightest, 1),
+        js_to_fixed(bot.s.brightest_age, 1),
         VIGILS
             .iter()
             .map(|v| num(vigil_rank(&bot.s, v.id)))

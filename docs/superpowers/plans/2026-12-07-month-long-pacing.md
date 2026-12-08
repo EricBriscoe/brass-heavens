@@ -291,3 +291,25 @@ Orders: Gold before Jet at the listed prices is 6 days slower; Jet before the 13
 | Auto-Dawn | 0: the bot closes the game, and it acts only while the game is open |
 
 Orders: Jet before the 13-gear +6.9; Gold before Jet +6.4; Gold before the 13-gear does not finish.
+
+## Stage 6: the ending has a brightness bar, so the last Hall's rule counts (shipped)
+
+**What was wrong.** Twelve seeds with Gold's mass switched off ended on exactly the same days as with it on. Gold is bought last, the Great Chord needed only one sphere in Jet and one in Gold, and the game ended within hours of buying Gold at about 10^151. Gold's spheres were also lighter than the other Halls': the multiplier only registers from about ×10^20.
+
+**The rule now.** The Great Chord ends the game only at 10^195 or brighter (`Econ::great_chord_log`). With every sphere mounted and Gold at ×1 it sounds at about 10^191; with Gold's mass at ×10^20 (`gold_mass_mult`), about 10^202. The last stage after the final Precession takes about a day.
+
+**Measured (2×10, twelve seeds for the first four rows, eight for the rest):**
+
+| Left out or switched off | Days later |
+|---|---|
+| The Zenith's effect | +6.0 |
+| Gold's mass (×1 or ×10^10 instead of ×10^20) | +4.1 |
+| Heavy Metals III | +1.6 |
+| Stronger Spring III | +1.3 |
+| Head Starts | +1.1 |
+
+**Length (eight seeds):** 4×20 day 22.1 (16.3 to 26.5); 2×10 day 25.3 (22.1 to 30.1); 1×15 day 35.0 (31 to 40).
+
+**Bot.** It builds the final chord with every sphere it owns (`ENDGAME_MIN` for the bare one) and buys all spheres in every Hall by default.
+
+**Auto-Dawn** has no effect on pace by construction: Starlight is paid in proportion to a Night's length, so several Nights taken automatically earn what one long Night does. It saves the click for a player who leaves the game open.

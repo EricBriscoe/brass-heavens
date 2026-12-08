@@ -246,8 +246,8 @@ fn deep_trains_the_long_count_and_the_late_halls_have_effects_that_count() {
     s.nodes.set("g.deep1");
     s.nodes.set("g.deep2");
     assert!((log_mass(&s, 0, 0) - bare - 2.0).abs() < 1e-12);
-    // Gold: mass ten billion times over. Jet: its Grand Conjunction pays as much.
-    assert!((log_mass(&s, 3, 0) - log_mass(&s, 0, 0) - 10.0).abs() < 1e-12);
+    // Gold: mass x10^20. Jet: its Grand Conjunction pays ten billion times over.
+    assert!((log_mass(&s, 3, 0) - log_mass(&s, 0, 0) - 20.0).abs() < 1e-12);
     assert_eq!((gc_mult(2), gc_mult(0)), (Some(1e10), None));
     // The Long Count: the Zenith costs a quarter as much.
     s.vigils_done.set("long");
@@ -500,6 +500,13 @@ fn the_great_chord_the_harmonic_series_across_four_halls_ends_the_game() {
     assert_eq!(great_chord_coverage(&s, true).covered.len(), 79);
     advance_beats(&mut s, 720719.0, false, &mut new_report());
     assert!(!s.ended);
+    // The chord sounds, but below 10^195 it does not end the game.
+    advance_beats(&mut s, 1.0, false, &mut new_report());
+    assert!(!s.ended);
+    // Bright enough (here by the Zenith), it does.
+    s.zenith = 1200.0;
+    brass_engine::cache::invalidate(&mut s);
+    s.beat = 720719.0;
     advance_beats(&mut s, 1.0, false, &mut new_report());
     assert!(s.ended);
     assert!(s.events.iter().any(|e| matches!(e, GameEvent::Ended)));

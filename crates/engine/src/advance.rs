@@ -154,6 +154,7 @@ pub fn advance_beats(s: &mut GameState, beats: f64, comet: bool, rep: &mut Advan
                 && z.act.len() == 4
                 && limit(s) == 16.0
                 && z.u_keys[hh].len() == all_res().len()
+                && ub >= econ().great_chord_log
                 && !s.ended
             {
                 s.ended = true;

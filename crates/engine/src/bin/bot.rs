@@ -21,14 +21,14 @@
 
 use brass_engine::actions::{buy, engage};
 use brass_engine::advance::{AdvanceOpts, advance_time, catch_up};
-use brass_engine::automation::auto_buy;
+use brass_engine::automation::{auto_buy, comet_catch};
 use brass_engine::cache::invalidate;
 use brass_engine::content::economy::{Econ, econ, set_econ};
 use brass_engine::content::vigils::{VIGILS, VigilDef};
 use brass_engine::decimal::{Decimal, js_number_to_string, js_to_fixed};
 use brass_engine::derived::{
-    BuyItem, blocker, cost_of, depth_cap, has, limit, primes_unlocked, tempo, vigil_next_goal,
-    vigil_rank, zenith_log,
+    BuyItem, blocker, comets_on, cost_of, depth_cap, has, limit, primes_unlocked, tempo,
+    vigil_next_goal, vigil_rank, zenith_log,
 };
 use brass_engine::harmonist::{Goal, apply_periods, harmonize};
 use brass_engine::jsmath::{self, log10, pow, string_to_number};
@@ -564,13 +564,16 @@ impl Bot {
         // An Age is not ended for a small purchase: those wait for the next large one.
         let mut sum = 0.0;
         for x in ps_order() {
-            let cost = match *x {
-                Ps::Hall(h) if !s.halls[h].owned => hall_cost(h),
-                Ps::Axiom(id) if !s.axioms.truthy(id) && !banned(id) => axiom_cost(id),
+            let (cost, small) = match *x {
+                Ps::Hall(h) if !s.halls[h].owned => (hall_cost(h), false),
+                Ps::Axiom(id) if !s.axioms.truthy(id) && !banned(id) => (
+                    axiom_cost(id),
+                    ["memory", "perpetual", "sympathy", "cartography"].contains(&id),
+                ),
                 _ => continue,
             };
             sum += cost;
-            if cost >= 60.0 || s.precessions == 0.0 {
+            if !small {
                 return Some(sum);
             }
         }
@@ -772,6 +775,7 @@ fn main() {
     let status_every = if cadence.is_some() { 86400.0 } else { 3600.0 };
     let mut endgame_set = false;
     let mut ablated_end = false;
+    let mut since_shop = 0.0;
     let mut session_left = match cadence {
         Some((_, m)) => jsmath::max(m, opening) * 60.0,
         None => f64::INFINITY,
@@ -790,6 +794,18 @@ fn main() {
                 86400.0 - (n as f64 - 1.0) * between
             };
             let gap = jsmath::max(60.0, to_next - m * 60.0);
+            // Leaving: set the machine for its brightest chord, which is what the Age pays for.
+            if !endgame_set
+                && bot.s.vigil.as_deref() != Some("still")
+                && std::env::var("LEAVE_INCOME").is_err()
+            {
+                for i in 0..bot.s.halls.len() {
+                    if bot.s.halls[i].owned && bot.s.halls[i].spheres.iter().any(|x| x.owned) {
+                        harmonize(&mut bot.s, i, 2500.0, Goal::Bright, 300.0, None);
+                    }
+                }
+                engage(&mut bot.s);
+            }
             let mut hook = auto_buy;
             catch_up(&mut bot.s, gap, Some(&mut hook));
             bot.s.events.clear();
@@ -804,7 +820,16 @@ fn main() {
             bot.milestones();
             continue;
         }
-        let dt = jsmath::min(30.0, jsmath::max(1.0, bot.s.night_time * 0.005));
+        // With a comet due this session, tick finely so the Comet-catcher can time its Engage.
+        let comet_near = comets_on(&bot.s)
+            && bot.s.comet_at >= 0.0
+            && bot.s.comet_at - bot.s.clock < session_left + 10.0
+            && bot.s.comet_at + 10.0 > bot.s.clock;
+        let dt = if comet_near {
+            0.5
+        } else {
+            jsmath::min(30.0, jsmath::max(1.0, bot.s.night_time * 0.005))
+        };
         if !bot.s.works.mainspring {
             // crank twice a second
             bot.s.lumen = bot.s.lumen + Decimal::from(2.0 * dt);
@@ -816,7 +841,12 @@ fn main() {
         session_left -= dt;
         bot.s.events.clear();
         bot.note_bare();
-        if !endgame_set {
+        if comet_near {
+            comet_catch(&mut bot.s);
+        }
+        since_shop += dt;
+        if !endgame_set && (!comet_near || since_shop >= 30.0) {
+            since_shop = 0.0;
             bot.shop();
             bot.still_hand();
         }

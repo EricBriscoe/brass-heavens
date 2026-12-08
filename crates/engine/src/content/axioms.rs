@@ -36,7 +36,7 @@ pub const AXIOMS: &[AxiomDef] = &[
     AxiomDef {
         id: "sympathy",
         name: "Sympathetic Strings",
-        desc: "Insight ×3 for resonances sounding in a Syzygy.",
+        desc: "Insight ×10 for resonances sounding in a Syzygy.",
     },
     AxiomDef {
         id: "perpetual",
@@ -46,7 +46,7 @@ pub const AXIOMS: &[AxiomDef] = &[
     AxiomDef {
         id: "cartography",
         name: "Stellar Cartography",
-        desc: "Firmament stars cost 25% less, and the Zenith’s price grows ×1.7 a level instead of ×2.",
+        desc: "Firmament stars cost 25% less, and the Zenith’s price grows ×3 a level instead of ×4.",
     },
 ];
 

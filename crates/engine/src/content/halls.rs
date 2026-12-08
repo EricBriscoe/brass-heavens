@@ -51,7 +51,7 @@ pub const HALLS: &[HallDef] = &[
     HallDef {
         id: "gold",
         name: "Hall of Gold",
-        rule: "Mass ×100, but only six spheres may be mounted.",
+        rule: "Mass ten billion times over, but only six spheres may be mounted.",
         mounts: 6,
         no_two: false,
         strength_bonus: None,

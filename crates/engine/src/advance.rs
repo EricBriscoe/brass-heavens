@@ -127,7 +127,11 @@ pub fn advance_beats(s: &mut GameState, beats: f64, comet: bool, rep: &mut Advan
     if let Some(z) = &l.syz {
         let ex = exact_syzygy_counts(z, b0, b1);
         let full = z.lh.len() - 1;
-        let sym = if has_axiom(s, "sympathy") { 3.0 } else { 1.0 };
+        let sym = if has_axiom(s, "sympathy") {
+            econ().sympathy_insight
+        } else {
+            1.0
+        };
         for hh in 1..=full {
             if popcount(hh) < 2 || ex[hh] <= 0.0 {
                 continue;

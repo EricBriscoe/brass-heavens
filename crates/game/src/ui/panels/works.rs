@@ -91,7 +91,7 @@ fn rows(s: &GameState) -> Vec<Row> {
             name: format!("{} sphere{}", SPHERES[next].name, hall_suffix(hi)),
             desc: format!(
                 "Mass {}. Joins the Workbench on a free period.",
-                fmt(SPHERES[next].mass * HALLS[hi].mass_mult.unwrap_or(1.0))
+                fmt(SPHERES[next].mass * HALLS[hi].mass_mult.map_or(1.0, |_| econ().gold_mass_mult))
             ),
             max: false,
         });

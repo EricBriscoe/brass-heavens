@@ -6,17 +6,21 @@
 //! `CARGO_PROFILE_RELEASE_OPT_LEVEL=3` the 10-hour game runs about twice as fast).
 //! As in TypeScript, the first argument is the hours: `-v` alone means NaN hours.
 //! Environment: `ECON` (JSON patch of the economy, one level deep), `DAWN_AFTER` (seconds: Dawn
-//! as soon as it pays after that long, instead of at peak Starlight per hour), `SNAPSHOT` (file for the final
-//! export string). The output matches the TypeScript bot line for line; `--seconds` adds the exact
-//! bot time of each milestone.
+//! as soon as it pays after that long, instead of when the Night's Starlight lights the next star),
+//! `CADENCE` (`NxM`: play N sessions a day of M minutes and be away the rest, as a person does;
+//! time away runs through the game's own offline catch-up), `OPENING` (minutes of the first
+//! session), `VIGIL_PROBE` (before each Precession, print how bright each Vigil gets from there),
+//! `SNAPSHOT` (file for the final export string). Milestones are in calendar time;
+//! `--seconds` adds the exact time of each.
 
 // As in the engine: `!(x > 0)` keeps JavaScript's NaN handling, and index loops mirror the TS.
 #![allow(clippy::neg_cmp_op_on_partial_ord, clippy::needless_range_loop)]
 
 use brass_engine::actions::{buy, engage};
-use brass_engine::advance::{AdvanceOpts, advance_time};
+use brass_engine::advance::{AdvanceOpts, advance_time, catch_up};
+use brass_engine::automation::auto_buy;
 use brass_engine::cache::invalidate;
-use brass_engine::content::economy::{Econ, set_econ};
+use brass_engine::content::economy::{Econ, econ, set_econ};
 use brass_engine::content::vigils::VIGILS;
 use brass_engine::decimal::{Decimal, js_number_to_string, js_to_fixed};
 use brass_engine::derived::{
@@ -27,8 +31,8 @@ use brass_engine::jsmath::{self, log10, pow, string_to_number};
 use brass_engine::live::live;
 use brass_engine::math::log_add;
 use brass_engine::prestige::{
-    buy_axiom, buy_hall, buy_node, can_dawn, can_precess, dawn, dawn_gain, node_blocker, node_cost,
-    polestar_gain, precess, start_vigil,
+    axiom_cost, buy_axiom, buy_hall, buy_node, can_dawn, can_precess, dawn, dawn_gain, hall_cost,
+    node_blocker, node_cost, polestar_gain, precess, start_vigil,
 };
 use brass_engine::save::{deserialize, export_string, serialize};
 use brass_engine::state::{GameState, new_game};
@@ -41,6 +45,10 @@ fn fmt_t(t: f64) -> String {
         js_number_to_string((t / 3600.0).floor()),
         js_number_to_string(((t % 3600.0) / 60.0).floor())
     )
+}
+
+fn days(t: f64) -> String {
+    format!("day {:>4.1}", t / 86400.0)
 }
 
 fn rate_log(st: &GameState) -> f64 {
@@ -106,15 +114,15 @@ enum Ps {
 
 const PS_ORDER: [Ps; 11] = [
     Ps::Hall(1),
-    Ps::Axiom("p11"),
-    Ps::Axiom("memory"),
     Ps::Axiom("lim12"),
-    Ps::Axiom("sympathy"),
+    Ps::Axiom("memory"),
     Ps::Axiom("perpetual"),
-    Ps::Axiom("p13"),
-    Ps::Hall(2),
+    Ps::Axiom("p11"),
+    Ps::Axiom("sympathy"),
     Ps::Axiom("cartography"),
     Ps::Axiom("lim16"),
+    Ps::Axiom("p13"),
+    Ps::Hall(2),
     Ps::Hall(3),
 ];
 
@@ -310,6 +318,66 @@ impl Bot {
         }
     }
 
+    /// `VIGIL_PROBE`: how bright each Vigil gets from here in half an hour and in two hours (to
+    /// set the goals of its ranks), played on a copy.
+    fn probe_vigils(&self) {
+        let mut out = String::new();
+        for v in VIGILS {
+            let mut p = Bot {
+                s: deserialize(&serialize(&self.s)).expect("own save"),
+                t: 0.0,
+                ms: Vec::new(),
+                en_cache: HashMap::new(),
+                verbose: false,
+            };
+            start_vigil(&mut p.s, v.id);
+            Self::retune(&mut p.s, 2500.0);
+            let mut half = f64::NEG_INFINITY;
+            for step in 1..=720 {
+                advance_time(&mut p.s, 10.0, AdvanceOpts::default());
+                p.s.events.clear();
+                p.t += 10.0;
+                p.shop();
+                if step == 180 {
+                    half = p.s.vigil_best;
+                }
+            }
+            out += &format!(
+                " {} {}/{}",
+                v.id,
+                js_to_fixed(half, 1),
+                js_to_fixed(p.s.vigil_best, 1)
+            );
+        }
+        println!(
+            "VIGILPROBE age {} BC 1e{} halls {} lim {}:{}",
+            num(self.s.age),
+            js_to_fixed(self.s.brightest_age, 1),
+            self.s.halls.iter().filter(|h| h.owned).count(),
+            num(limit(&self.s)),
+            out
+        );
+    }
+
+    /// The cheapest star that could be lit next.
+    fn next_node_cost(&self) -> Option<f64> {
+        let s = &self.s;
+        NODE_ORDER
+            .iter()
+            .filter(|id| !s.nodes.truthy(id) && node_blocker(s, id).is_none())
+            .map(|id| node_cost(s, id))
+            .min_by(f64::total_cmp)
+    }
+
+    /// The price of the next Hall or Axiom in the bot's order.
+    fn next_ps_cost(&self) -> Option<f64> {
+        let s = &self.s;
+        PS_ORDER.iter().find_map(|x| match *x {
+            Ps::Hall(h) => (!s.halls[h].owned).then(|| hall_cost(h)),
+            Ps::Axiom(id) => (!s.axioms.truthy(id)).then(|| axiom_cost(id)),
+        })
+    }
+
     fn spend_polestars(&mut self) {
         let s = &mut self.s;
         for x in &PS_ORDER {
@@ -365,8 +433,18 @@ impl Bot {
         if s.precessions >= 1.0 {
             hit.push("first Precession");
         }
-        if s.halls.iter().filter(|h| h.owned).count() >= 3 {
+        let halls = s.halls.iter().filter(|h| h.owned).count();
+        if halls >= 2 {
+            hit.push("second Hall");
+        }
+        if lim >= 12.0 {
+            hit.push("Limit 12");
+        }
+        if halls >= 3 {
             hit.push("third Hall");
+        }
+        if halls >= 4 {
+            hit.push("fourth Hall");
         }
         if lim == 16.0 && primes.contains(&13.0) {
             hit.push("Limit 16 + primes 11, 13");
@@ -452,6 +530,18 @@ fn econ_from_env() {
     }
 }
 
+/// `CADENCE=NxM`: N sessions a day of M minutes each.
+fn cadence_from_env() -> Option<(usize, f64)> {
+    let v = std::env::var("CADENCE").ok()?;
+    let (n, m) = v.split_once('x').expect("CADENCE must be like 4x20");
+    let n: usize = n.parse().expect("CADENCE sessions a day");
+    assert!(n >= 1, "CADENCE needs at least one session a day");
+    Some((n, m.parse().expect("CADENCE minutes a session")))
+}
+
+/// Hours of a day spent awake: the sessions are spread evenly over them.
+const AWAKE_SEC: f64 = 16.0 * 3600.0;
+
 fn main() {
     econ_from_env();
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -461,6 +551,10 @@ fn main() {
     let dawn_after: Option<f64> = std::env::var("DAWN_AFTER")
         .ok()
         .map(|v| v.parse().expect("DAWN_AFTER must be seconds"));
+    let cadence = cadence_from_env();
+    let opening: f64 = std::env::var("OPENING")
+        .ok()
+        .map_or(0.0, |v| v.parse().expect("OPENING must be minutes"));
     let mut bot = Bot {
         s: new_game(12345.0),
         t: 0.0,
@@ -468,11 +562,37 @@ fn main() {
         en_cache: HashMap::new(),
         verbose,
     };
-    let (mut night_best, mut age_start, mut age_best, mut last_status) = (0.0, 0.0, 0.0, 0.0);
+    let mut last_status = 0.0;
+    let status_every = if cadence.is_some() { 86400.0 } else { 3600.0 };
     let mut vigil_idx = 0;
     let mut endgame_set = false;
+    let mut session_left = match cadence {
+        Some((_, m)) => jsmath::max(m, opening) * 60.0,
+        None => f64::INFINITY,
+    };
+    let mut session_no = 0usize;
 
     while bot.t < hours * 3600.0 && !bot.s.ended {
+        if session_left <= 0.0 {
+            // Away until the next session: the game's own catch-up, capped by the mainspring.
+            let (n, m) = cadence.expect("sessions end only with a cadence");
+            let between = AWAKE_SEC / n as f64;
+            let slot = session_no % n;
+            let to_next = if slot + 1 < n {
+                between
+            } else {
+                86400.0 - (n as f64 - 1.0) * between
+            };
+            let gap = jsmath::max(60.0, to_next - m * 60.0);
+            let mut hook = auto_buy;
+            catch_up(&mut bot.s, gap, Some(&mut hook));
+            bot.s.events.clear();
+            bot.t += gap;
+            session_no += 1;
+            session_left = m * 60.0;
+            bot.milestones();
+            continue;
+        }
         let dt = jsmath::min(30.0, jsmath::max(1.0, bot.s.night_time * 0.005));
         if !bot.s.works.mainspring {
             // crank twice a second
@@ -482,6 +602,8 @@ fn main() {
             advance_time(&mut bot.s, dt, AdvanceOpts::default());
             bot.t += dt;
         }
+        session_left -= dt;
+        bot.s.events.clear();
         if !endgame_set {
             bot.shop();
         }
@@ -492,25 +614,33 @@ fn main() {
         if endgame_set {
             continue;
         }
-        // Dawn when Starlight per hour of Night has peaked; with `DAWN_AFTER` (seconds), Dawn as soon
-        // as it pays after that long instead, as playtesters did (Nights of a few minutes).
+        // Dawn once the Night has run its full length and its Starlight lights the next star (or a
+        // Vigil is waiting, or the one under way is over); with `DAWN_AFTER` (seconds), as soon as
+        // it pays after that long instead, as the first playtesters did.
         if can_dawn(&bot.s) {
             let s = &bot.s;
             let g = dawn_gain(s);
-            let r = g / jsmath::max(1.0, s.night_time);
-            night_best = jsmath::max(night_best, r);
+            let vigil = if has(s, "a.vigil") {
+                VIGILS[vigil_idx.min(VIGILS.len())..]
+                    .iter()
+                    .find(|v| !s.vigils_done.truthy(v.id) && v.goal <= s.brightest - 1.0)
+            } else {
+                None
+            };
             let ready = match dawn_after {
                 Some(after) => g >= 1.0 && s.night_time >= after,
-                None => g >= 1.0 && r < 0.85 * night_best && s.night_time > 900.0,
+                None => {
+                    s.night_time >= econ().starlight.full_night_sec
+                        && match s.vigil.as_deref() {
+                            Some(v) => s.vigils_done.truthy(v) || s.night_time > 3600.0,
+                            None => {
+                                vigil.is_some()
+                                    || bot.next_node_cost().is_some_and(|c| s.starlight + g >= c)
+                            }
+                        }
+                }
             };
-            if ready || s.night_time > 6.0 * 3600.0 {
-                let vigil = if has(s, "a.vigil") {
-                    VIGILS[vigil_idx.min(VIGILS.len())..]
-                        .iter()
-                        .find(|v| !s.vigils_done.truthy(v.id) && v.goal <= s.brightest - 1.0)
-                } else {
-                    None
-                };
+            if ready {
                 if bot.verbose {
                     println!(
                         "{} Dawn #{} night {} BC 1e{} +{} Starlight{}",
@@ -533,42 +663,41 @@ fn main() {
                         dawn(&mut bot.s, None);
                     }
                 }
-                night_best = 0.0;
                 bot.spend_starlight();
                 if bot.s.halls[0].spheres.iter().filter(|x| x.owned).count() > 1 {
                     Bot::retune(&mut bot.s, 2500.0);
                 }
             }
         }
+        // Precess once the Age's Polestars buy the next Hall or Axiom.
         if can_precess(&bot.s) {
             let g = polestar_gain(&bot.s);
-            let r = g / jsmath::max(1.0, bot.t - age_start);
-            age_best = jsmath::max(age_best, r);
-            if r < 0.85 * age_best && bot.t - age_start > 3600.0 {
+            if bot.next_ps_cost().is_some_and(|c| bot.s.polestars + g >= c) {
                 if bot.verbose {
                     println!(
                         "{} PRECESSION #{} +{} Polestars (age {}, BC 1e{})",
                         fmt_t(bot.t),
                         num(bot.s.precessions + 1.0),
                         num(g),
-                        fmt_t(bot.t - age_start),
+                        fmt_t(bot.s.age_time),
                         js_to_fixed(bot.s.brightest_age, 1)
                     );
                 }
+                if std::env::var("VIGIL_PROBE").is_ok() {
+                    bot.probe_vigils();
+                }
                 precess(&mut bot.s);
-                age_start = bot.t;
-                age_best = 0.0;
                 vigil_idx = 0;
                 bot.spend_polestars();
                 bot.spend_starlight();
                 Bot::retune(&mut bot.s, 2500.0);
             }
         }
-        if bot.t - last_status > 3600.0 {
+        if bot.t - last_status > status_every {
             last_status = bot.t;
             let s = &bot.s;
             println!(
-                "{} night {} ({}) lumen {} rate 1e{}/s tempo {} BC 1e{} ★{}/{} ✦{}/{} depth {}/{} lim {} primes {} halls {} spheres {} nodes {} vigils {}",
+                "{} night {} ({}) lumen {} rate 1e{}/s tempo {} BC 1e{} age BC 1e{} ★{}/{} ✦{}/{} depth {}/{} lim {} primes {} halls {} spheres {} nodes {} vigils {}",
                 fmt_t(bot.t),
                 num(s.night),
                 fmt_t(s.night_time),
@@ -576,6 +705,7 @@ fn main() {
                 js_to_fixed(rate_log(s), 1),
                 js_to_fixed(tempo(s), 1),
                 js_to_fixed(s.brightest, 1),
+                js_to_fixed(s.brightest_age, 1),
                 num(s.starlight),
                 num(s.starlight_total),
                 num(s.polestars),
@@ -598,16 +728,18 @@ fn main() {
             );
         }
     }
-    println!("\n--- milestones (bot time; a person is ~2x slower)");
+    println!("\n--- milestones (calendar time)");
     for (n, t) in &bot.ms {
-        println!("{:>7}  {n}", fmt_t(*t));
+        println!("{:>8}  {}  {n}", fmt_t(*t), days(*t));
     }
     println!(
-        "ended: {}  dawns {}  precessions {}  total {}",
+        "ended: {}  dawns {}  precessions {}  total {} ({})  played {}",
         bot.s.ended,
         num(bot.s.dawns),
         num(bot.s.precessions),
-        fmt_t(bot.t)
+        fmt_t(bot.t),
+        days(bot.t),
+        fmt_t(bot.s.stats.play_seconds)
     );
     if seconds {
         println!("\n--- milestone seconds");

@@ -5,11 +5,14 @@ use crate::game::{Src, Store};
 use crate::ui::Confirm;
 use brass_engine::commands::Command;
 use brass_engine::content::axioms::{AXIOMS, AxiomDef};
+use brass_engine::content::economy::econ;
 use brass_engine::content::halls::HALLS;
-use brass_engine::decimal::js_number_to_string;
+use brass_engine::decimal::{js_number_to_string, js_to_fixed};
 use brass_engine::derived::tempo;
 use brass_engine::live::live;
-use brass_engine::prestige::{can_precess, great_chord_coverage, polestar_gain};
+use brass_engine::prestige::{
+    axiom_cost, can_precess, great_chord_coverage, hall_cost, polestar_gain, polestar_rate,
+};
 use brass_engine::resonance::{all_res, res_by_key};
 use brass_engine::state::GameState;
 use leptos::prelude::*;
@@ -24,6 +27,16 @@ fn axiom_block(s: &GameState, id: &str) -> Option<&'static str> {
     None
 }
 
+/// How the Precession rule names the time one unit of Polestars takes.
+fn age_unit() -> String {
+    let full = econ().polestar.full_age_sec;
+    if full == 86400.0 {
+        "a day".into()
+    } else {
+        format!("every {}", fmt_time(full))
+    }
+}
+
 #[component]
 pub fn Halls() -> impl IntoView {
     let g = expect_context::<Store>();
@@ -33,14 +46,15 @@ pub fn Halls() -> impl IntoView {
 
     let hall = move |(i, h): (usize, &'static brass_engine::content::halls::HallDef)| {
         let owned = move || g.read(|s| s.halls[i].owned);
-        let affordable = move || g.read(|s| s.polestars >= h.cost);
+        let cost = hall_cost(i);
+        let affordable = move || g.read(|s| s.polestars >= cost);
         view! {
             <li>
                 <div class="spread">
                     <h3 style:color=h.tint>{h.name}</h3>
                     <Show
                         when=owned
-                        fallback=move || view! { <span class="num">{format!("{} ✦", js_number_to_string(h.cost))}</span> }
+                        fallback=move || view! { <span class="num">{format!("{} ✦", js_number_to_string(cost))}</span> }
                     >
                         <span class="small dim">"built"</span>
                     </Show>
@@ -65,14 +79,15 @@ pub fn Halls() -> impl IntoView {
         let id = a.id;
         let held = move || g.read(|s| s.axioms.truthy(id));
         let why = Memo::new(move |_| g.read(|s| axiom_block(s, id)));
-        let can = move || why.with(Option::is_none) && g.read(|s| s.polestars >= a.cost);
+        let cost = axiom_cost(id);
+        let can = move || why.with(Option::is_none) && g.read(|s| s.polestars >= cost);
         view! {
             <li>
                 <div class="spread">
                     <h3>{a.name}</h3>
                     <Show
                         when=held
-                        fallback=move || view! { <span class="num">{format!("{} ✦", js_number_to_string(a.cost))}</span> }
+                        fallback=move || view! { <span class="num">{format!("{} ✦", js_number_to_string(cost))}</span> }
                     >
                         <span class="small dim">"held"</span>
                     </Show>
@@ -141,8 +156,14 @@ pub fn Halls() -> impl IntoView {
             <section>
                 <h2>"Precession"</h2>
                 <p class="small dim">
-                    "Precession takes down the Firmament (the Automaton stays), and pays Polestars for the brightest chord of this Age: "
+                    "Precession takes down the Firmament (the Automaton stays), and pays Polestars for the brightest chord of this Age, "
                     <span class="num">{move || fmt_l(g.read(|s| s.brightest_age))}</span>
+                    ", for as long as the Age has lasted: "
+                    <span class="num">{move || js_to_fixed(g.read(polestar_rate), 1)}</span>
+                    " ✦ "
+                    {age_unit()}
+                    ", over "
+                    <span class="num">{move || fmt_time(g.read(|s| s.age_time))}</span>
                     "."
                 </p>
                 <div class="row">

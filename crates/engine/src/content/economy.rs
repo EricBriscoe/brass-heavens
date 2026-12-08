@@ -26,9 +26,10 @@ pub struct MassEcon {
     pub assay_every: f64,
 }
 
-/// Starlight = floor(mult * 10^(k * (log10 BC - offset)) * min(1, Night seconds / full_night_sec)^share_power):
-/// a Night shorter than `full_night_sec` pays a share that grows faster than its length, so each
-/// minute of a short Night is worth more than the one before and Dawn every few minutes does not pay.
+/// Starlight = floor(mult * 10^(k * (log10 BC - offset)) * share), where share is the Night's
+/// length in units of `full_night_sec`: a Night pays in proportion to how long it lasted, at the
+/// rate of its brightest chord. Below one unit the share is raised to `share_power`, so Dawn every
+/// few minutes does not pay.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StarlightEcon {
@@ -39,13 +40,30 @@ pub struct StarlightEcon {
     pub share_power: f64,
 }
 
-/// Polestars = floor(((log10 BC of the Age - offset) / div)^power).
+/// Polestars = floor(((log10 BC of the Age - offset) / div)^power * Age seconds / full_age_sec):
+/// an Age pays in proportion to how long it lasted, at the rate of its brightest chord.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PolestarEcon {
     pub offset: f64,
     pub div: f64,
     pub power: f64,
+    /// 0 pays every Age the full rate whatever its length (the rule before Ages were timed).
+    pub full_age_sec: f64,
+}
+
+/// Polestar price of each Axiom.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AxiomCosts {
+    pub p11: f64,
+    pub p13: f64,
+    pub lim12: f64,
+    pub lim16: f64,
+    pub memory: f64,
+    pub sympathy: f64,
+    pub perpetual: f64,
+    pub cartography: f64,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -72,6 +90,9 @@ pub struct Econ {
     /// First Dawn needs a Grand Conjunction of six or more spheres at least this bright (log10).
     pub first_dawn_log: f64,
     pub polestar: PolestarEcon,
+    /// Polestar price of each Hall (index = Hall; Brass is free).
+    pub hall_costs: Vec<f64>,
+    pub axiom_costs: AxiomCosts,
     /// G = (1 + starLogBonus * log10(1 + Starlight earned ever)) * (1 + polestarBonus * Polestars earned ever)
     pub star_log_bonus: f64,
     pub polestar_bonus: f64,
@@ -114,6 +135,20 @@ impl Default for Econ {
                 offset: 24.0,
                 div: 4.0,
                 power: 1.5,
+                full_age_sec: 86400.0,
+            },
+            // Priced against the Polestars a day each stage earns, so that the whole ladder takes
+            // about a month (the balance bot's `CADENCE` runs measure it).
+            hall_costs: vec![0.0, 5.0, 250.0, 560.0],
+            axiom_costs: AxiomCosts {
+                p11: 110.0,
+                p13: 150.0,
+                lim12: 50.0,
+                lim16: 380.0,
+                memory: 20.0,
+                sympathy: 40.0,
+                perpetual: 30.0,
+                cartography: 30.0,
             },
             star_log_bonus: 1.0,
             polestar_bonus: 0.5,

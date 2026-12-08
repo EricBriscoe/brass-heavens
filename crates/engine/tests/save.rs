@@ -30,6 +30,28 @@ fn round_trips() {
 }
 
 #[test]
+fn the_age_clock_is_saved_once_it_runs_and_a_bad_one_is_refused() {
+    // Saves from before Ages were timed have no clock: they load at zero and save back unchanged.
+    let fresh = new_game(42.0);
+    assert!(!serialize(&fresh).contains("ageTime"));
+    assert_eq!(deserialize(&serialize(&fresh)).unwrap().age_time, 0.0);
+    let mut s = new_game(42.0);
+    s.age_time = 5400.5;
+    let text = serialize(&s);
+    assert_eq!(deserialize(&text).unwrap().age_time, 5400.5);
+    assert_eq!(serialize(&deserialize(&text).unwrap()), text);
+    for bad in ["-1", "\"long\"", "{\"$n\":\"Infinity\"}"] {
+        let crafted = text.replace("\"ageTime\":5400.5", &format!("\"ageTime\":{bad}"));
+        assert_ne!(crafted, text);
+        assert_eq!(
+            deserialize(&crafted).unwrap_err().0,
+            "Save is damaged: ageTime",
+            "{bad}"
+        );
+    }
+}
+
+#[test]
 fn export_import_round_trips_through_a_compressed_string() {
     let mut s = new_game(7.0);
     s.stats.crank_clicks = 99.0;

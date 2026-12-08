@@ -191,6 +191,10 @@ fn digest(s: &GameState) -> Json {
 fn full(s: &GameState) -> Json {
     let mut o = parse_json(&serialize(s)).unwrap();
     revive_numbers(&mut o);
+    // Newer than the fixture: the TypeScript states have no Age clock.
+    if let Json::Obj(kv) = &mut o {
+        kv.retain(|(k, _)| k != "ageTime");
+    }
     let stars = o.get("stars").and_then(Json::as_array).unwrap().clone();
     let tail = stars[stars.len().saturating_sub(3)..].to_vec();
     o.set(
@@ -477,10 +481,22 @@ fn compare(t: &mut Tally, path: &str, want: &Json, got: &Json) {
 
 #[test]
 fn rust_engine_replays_the_typescript_scenarios() {
-    // The fixture predates the rule that a short Night pays only its share of Starlight (it cannot
-    // be regenerated), so replay it with every Night paying in full.
+    // The fixture cannot be regenerated, and predates Nights and Ages that pay for their length and
+    // the month-long prices of Halls and Axioms: replay it under the rules it was recorded with.
     let mut econ = brass_engine::content::economy::Econ::default();
     econ.starlight.full_night_sec = 0.0;
+    econ.polestar.full_age_sec = 0.0;
+    econ.hall_costs = vec![0.0, 3.0, 12.0, 40.0];
+    econ.axiom_costs = brass_engine::content::economy::AxiomCosts {
+        p11: 4.0,
+        p13: 10.0,
+        lim12: 6.0,
+        lim16: 15.0,
+        memory: 5.0,
+        sympathy: 8.0,
+        perpetual: 8.0,
+        cartography: 12.0,
+    };
     brass_engine::content::economy::set_econ(econ).expect("the economy is set before it is read");
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/scenarios.json");
     let mut root = parse_json(&std::fs::read_to_string(path).unwrap()).unwrap();

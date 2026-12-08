@@ -139,6 +139,32 @@ Each Vigil can be kept again at a harder goal. Rank 1 is the old Vigil and rewar
 - [x] Bot: begins the Vigil whose next rank looks surest once the Firmament is relit, judged from what that Vigil reached last time; leaves it when no further rank is near; a Precession that buys something comes first. `NO_RANKS` keeps each Vigil once.
 - [x] Repriced with the acceptance runs (tables above).
 
-## Stage 3: a use for Starlight after the Firmament is lit
+## Stage 3: the Zenith, and a balance audit (shipped)
 
-Starlight now piles up unspent from the second Age on. Add one repeatable star, bought with Starlight at a price that multiplies each time and reset at Precession, so that every check-in buys something and brightness climbs within an Age. Decide its effect after Stage 2 has playtest data: the candidates are all Lumen ×10 a level, or one mastery level for every resonance a level.
+**How each element was measured.** The bot plays the 2×10 persona on five seeds (`SEED`), with the element left unbought (`BAN`) or its size changed (`ECON`); the difference in the day the game ends is its worth. One run is good to about ±2 days, five to about ±0.5. `ABLATE` gives a second view: how much dimmer a fresh Night is without each element.
+
+| Element | Worth (days of a 22-day game) | Verdict |
+|---|---|---|
+| Starlight after the first Age | 0: one Night paid for the whole Firmament | **Fixed:** the Zenith |
+| The Zenith | 2.7 | new |
+| Memory of Light, Perpetual Motion, Sympathetic Strings, Stellar Cartography | together cost more than they returned | **Fixed:** cheaper; Cartography now slows the Zenith's price |
+| Stronger Springs I–III | 1.9 | fine |
+| Comet stars | 0.9 | fine |
+| Heavy Metals I–III and Assay | about 5 | fine |
+| Long Mainsprings | about 10 for a twice-a-day player | fine |
+| Overtones | about 3 | fine |
+| Attunements | about 2 | fine |
+| Fog's reward | 2 | fine |
+| Strangers' reward | 0.6 | fine (tens of orders in one Night at Limit 16, but no more in days) |
+| Three, Still Hand, Long Count, Comet rewards | under 0.5 order of brightness each | **Raised:** mass ×5, Tempo ×2, +2 brightness, comets ×5 |
+| Limit 16 before the 11-gear | 3 days slower | the order is a real choice |
+| Hall of Jet's ×10 | 0 (×1 and ×10 end the same day) | **Raised** to ×10^10: 0.5 day off the last stretch. Two Halls already sound every resonance in a Syzygy, so a third adds only mass |
+| Hall of Gold | not measurable: it is the last purchase and opens the ending | left |
+
+**The Zenith.** Opens with The Pole. Level n costs 2,000 × 2^n Starlight (×1.7 a level with Stellar Cartography); each level makes every chord ×2 brighter outside a Vigil; Precession resets it. Save key `zenith` (optional). Command `raiseZenith`.
+
+**Prices (Polestars) now:** Glass 5, Jet 660, Gold 1500; Duodecad 100, Eleventh Wheel 290, Sedecad 1000, Thirteenth Wheel 380; Memory of Light 20, Perpetual Motion 20, Sympathetic Strings 55, Stellar Cartography 65.
+
+**Measured (five seeds each):** 4×20 day 23.0; 2×10 day 27.1 (26.6 with the Jet change); 1×15 day 36.0.
+
+The bot also plays better than it did for Stage 2 (it retunes at each session, does not end an Age for a small purchase, and buys the Axioms in a better order), which by itself took about four days off its game.

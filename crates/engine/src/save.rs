@@ -200,6 +200,9 @@ fn to_json(s: &GameState) -> Json {
     if s.age_time > 0.0 {
         o.set("ageTime", num(s.age_time));
     }
+    if s.zenith > 0.0 {
+        o.set("zenith", num(s.zenith));
+    }
     if !s.vigil_ranks.is_empty() {
         o.set("vigilRanks", record(&s.vigil_ranks, |&n| num(n)));
     }
@@ -465,6 +468,11 @@ fn read_state(
         None => 0.0,
         Some(Json::Num(x)) if x.is_finite() && *x >= 0.0 => *x,
         Some(_) => return Err(damaged("ageTime")),
+    };
+    s.zenith = match m.get("zenith") {
+        None => 0.0,
+        Some(Json::Num(x)) if x.is_finite() && *x >= 1.0 && x.fract() == 0.0 => *x,
+        Some(_) => return Err(damaged("zenith")),
     };
     s.beat = field("beat")?;
     s.beat_frac = field("beatFrac")?;

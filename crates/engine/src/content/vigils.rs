@@ -29,21 +29,21 @@ pub const VIGILS: &[VigilDef] = &[
         name: "Three",
         rule: "At most three spheres mounted.",
         goals: [8.0, 13.0, 20.0, 24.0, 27.0],
-        reward: "All mass ×2.",
+        reward: "All mass ×5.",
     },
     VigilDef {
         id: "still",
         name: "The Still Hand",
         rule: "Only three Engages for the whole Night.",
         goals: [12.0, 33.0, 45.0, 58.0, 66.0],
-        reward: "Tempo ×1.5.",
+        reward: "Tempo ×2.",
     },
     VigilDef {
         id: "long",
         name: "The Long Count",
         rule: "Every period must be at least 30.",
         goals: [14.0, 42.0, 54.0, 60.0, 76.0],
-        reward: "+1 to the brightness used for Starlight.",
+        reward: "+2 to the brightness used for Starlight.",
     },
     VigilDef {
         id: "fog",
@@ -64,7 +64,7 @@ pub const VIGILS: &[VigilDef] = &[
         name: "The Comet",
         rule: "Chimes pay only inside comet windows; comets come four times as often.",
         goals: [13.0, 43.0, 58.0, 73.0, 80.0],
-        reward: "Comet multiplier ×2.",
+        reward: "Comet multiplier ×5.",
     },
     VigilDef {
         id: "lead",

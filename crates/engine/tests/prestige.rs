@@ -5,11 +5,12 @@ mod common;
 use brass_engine::advance::{advance_beats, new_report};
 use brass_engine::content::firmament::NODES;
 use brass_engine::decimal::Decimal;
-use brass_engine::derived::{rank_bonus, vigil_next_goal, vigil_rank};
+use brass_engine::derived::{log_global, rank_bonus, vigil_next_goal, vigil_rank};
 use brass_engine::milestones::after_segment;
 use brass_engine::prestige::{
     age_share, buy_axiom, buy_hall, buy_node, can_dawn, can_precess, cheapest_node, dawn,
-    dawn_gain, great_chord_coverage, node_cost, polestar_gain, polestar_rate, precess, start_vigil,
+    dawn_gain, great_chord_coverage, node_cost, polestar_gain, polestar_rate, precess,
+    raise_zenith, start_vigil, zenith_blocker, zenith_cost,
 };
 use brass_engine::state::{GameEvent, Record, ResState, new_game};
 use common::{Tuned, tuned, tuned_in};
@@ -25,7 +26,7 @@ fn dawn_starlight_formula_floor_3_x_bc_over_1e7_pow_0_1() {
     s.brightest = 37.0;
     assert_eq!(dawn_gain(&s), 3000.0);
     s.vigils_done.set("long");
-    s.brightest = 26.0;
+    s.brightest = 25.0;
     assert_eq!(dawn_gain(&s), 300.0);
     s.brightest = f64::NEG_INFINITY;
     assert_eq!(dawn_gain(&s), 0.0);
@@ -183,6 +184,43 @@ fn vigils_grants_the_reward_once_when_the_goal_is_reached() {
             .count(),
         1
     );
+}
+
+#[test]
+fn the_zenith_is_raised_with_starlight_and_makes_every_chord_brighter_outside_a_vigil() {
+    let mut s = new_game(1.0);
+    s.starlight = 1e6;
+    // It opens with The Pole.
+    assert_eq!(zenith_blocker(&s).as_deref(), Some("Needs The Pole"));
+    assert!(!raise_zenith(&mut s));
+    s.nodes.set("a.pole");
+    let dark = log_global(&s);
+    // Each level costs twice the last, from 2,000.
+    assert_eq!(zenith_cost(&s), 2000.0);
+    assert!(raise_zenith(&mut s));
+    assert_eq!(
+        (s.zenith, s.starlight, zenith_cost(&s)),
+        (1.0, 998_000.0, 4000.0)
+    );
+    assert!(raise_zenith(&mut s));
+    // Each level: every chord x2.
+    assert!((log_global(&s) - dark - 2.0 * 2f64.log10()).abs() < 1e-9);
+    // It is dark during a Vigil.
+    s.vigil = Some("three".into());
+    assert_eq!(log_global(&s), dark);
+    s.vigil = None;
+    // Not enough Starlight: nothing happens.
+    s.starlight = 7999.0;
+    assert!(!raise_zenith(&mut s));
+    assert_eq!(s.zenith, 2.0);
+    // Stellar Cartography: the price grows x1.7 a level.
+    s.axioms.set("cartography");
+    assert_eq!(zenith_cost(&s), (2000.0 * 1.7f64 * 1.7).ceil());
+    // Precession puts it out.
+    s.brightest_age = 40.0;
+    s.age_time = 86400.0;
+    assert!(precess(&mut s));
+    assert_eq!(s.zenith, 0.0);
 }
 
 #[test]
@@ -346,9 +384,9 @@ fn precession_halls_and_axioms_cost_polestars() {
     assert!(buy_hall(&mut s, 1));
     assert!(s.halls[1].owned);
     assert_eq!(s.polestars, 0.0);
-    s.polestars = 199.0;
+    s.polestars = 289.0;
     assert!(!buy_axiom(&mut s, "p11"));
-    s.polestars = 200.0;
+    s.polestars = 290.0;
     assert!(buy_axiom(&mut s, "p11"));
     assert!(s.axioms.truthy("p11"));
 }

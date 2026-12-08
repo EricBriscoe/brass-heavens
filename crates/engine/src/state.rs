@@ -279,6 +279,8 @@ pub struct GameState {
     pub night_time: f64,
     /// Seconds this Age has run (as `night_time`, it counts time simulated while away).
     pub age_time: f64,
+    /// Levels of the Zenith raised this Age.
+    pub zenith: f64,
     /// Beat within the current Epoch.
     pub beat: f64,
     pub beat_frac: f64,
@@ -375,6 +377,7 @@ pub fn new_game(seed: f64) -> GameState {
         clock: 0.0,
         night_time: 0.0,
         age_time: 0.0,
+        zenith: 0.0,
         beat: 0.0,
         beat_frac: 0.0,
         crank_lead: 0.0,

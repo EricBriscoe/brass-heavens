@@ -11,7 +11,7 @@ use crate::decimal::Decimal;
 use crate::derived::{BuyItem, blocker, cost_of, primes_for};
 use crate::harmonist::apply_periods;
 use crate::jsmath;
-use crate::prestige::{buy_axiom, buy_hall, buy_node, dawn, precess, start_vigil};
+use crate::prestige::{buy_axiom, buy_hall, buy_node, dawn, precess, raise_zenith, start_vigil};
 use crate::state::{GameState, HarmonistGoal};
 use serde::ser::SerializeMap;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -91,6 +91,7 @@ pub enum Command {
         id: String,
     },
     Precess,
+    RaiseZenith,
     BuyHall {
         h: usize,
     },
@@ -119,6 +120,7 @@ impl Command {
             Command::StartVigil { .. } => "startVigil",
             Command::BuyNode { .. } => "buyNode",
             Command::Precess => "precess",
+            Command::RaiseZenith => "raiseZenith",
             Command::BuyHall { .. } => "buyHall",
             Command::BuyAxiom { .. } => "buyAxiom",
             Command::Auto(_) => "auto",
@@ -181,6 +183,7 @@ pub fn parse_command(x: &Value) -> Option<Command> {
         "resetDraft" => Some(Command::ResetDraft),
         "dawn" => Some(Command::Dawn),
         "precess" => Some(Command::Precess),
+        "raiseZenith" => Some(Command::RaiseZenith),
         "buy" => parse_item(o.get("item")).map(|item| Command::Buy { item }),
         "buyMax" => parse_item(o.get("item")).map(|item| Command::BuyMax { item }),
         "setGear" => Some(Command::SetGear {
@@ -333,7 +336,8 @@ impl Serialize for Command {
             | Command::Engage
             | Command::ResetDraft
             | Command::Dawn
-            | Command::Precess => {}
+            | Command::Precess
+            | Command::RaiseZenith => {}
         }
         m.end()
     }
@@ -437,6 +441,7 @@ pub fn apply_command(s: &mut GameState, cmd: &Command) -> bool {
         Command::StartVigil { id } => start_vigil(s, id),
         Command::BuyNode { id } => buy_node(s, id),
         Command::Precess => precess(s),
+        Command::RaiseZenith => raise_zenith(s),
         Command::BuyHall { h } => buy_hall(s, *h),
         Command::BuyAxiom { id } => buy_axiom(s, id),
         Command::Auto(set) => {

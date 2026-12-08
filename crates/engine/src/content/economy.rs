@@ -66,6 +66,37 @@ pub struct AxiomCosts {
     pub cartography: f64,
 }
 
+/// What the rewards of six Vigils are worth (Silence doubles a strength and Lead sets a growth,
+/// which are elsewhere).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VigilRewards {
+    /// Three: all mass times this.
+    pub three: f64,
+    /// The Still Hand: Tempo times this.
+    pub still: f64,
+    /// The Long Count: added to the log10 brightness used for Starlight.
+    pub long: f64,
+    /// Fog: Insight times this.
+    pub fog: f64,
+    /// Strangers: strength of resonances between two primes times this.
+    pub strangers: f64,
+    /// The Comet: comet multiplier times this.
+    pub comet: f64,
+}
+
+/// The Zenith: the one star that can be raised again and again. Level n costs
+/// base * growth^n Starlight, and each level adds `log_gain` to the log10 of every chord.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ZenithEcon {
+    pub base: f64,
+    pub growth: f64,
+    /// The growth once Stellar Cartography is held.
+    pub cartography_growth: f64,
+    pub log_gain: f64,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CometEcon {
@@ -100,6 +131,10 @@ pub struct Econ {
     /// first adds to the Polestars an Age earns.
     pub vigil_max_rank: f64,
     pub vigil_rank_bonus: f64,
+    pub vigil_rewards: VigilRewards,
+    /// Hall of Jet: what its Grand Conjunction is multiplied by.
+    pub jet_gc_mult: f64,
+    pub zenith: ZenithEcon,
     pub offline_base_hours: f64,
     pub comet: CometEcon,
     pub crank_lead_sec: f64,
@@ -142,23 +177,39 @@ impl Default for Econ {
                 full_age_sec: 86400.0,
             },
             // Priced against the Polestars a day each stage earns with the Vigil ranks within
-            // reach kept, so that the whole ladder takes about a month (the balance bot's `CADENCE`
+            // reach kept and the Zenith raised, so that the whole ladder takes about a month (the balance bot's `CADENCE`
             // runs measure it).
-            hall_costs: vec![0.0, 5.0, 470.0, 1050.0],
+            hall_costs: vec![0.0, 5.0, 660.0, 1500.0],
             axiom_costs: AxiomCosts {
-                p11: 200.0,
-                p13: 270.0,
-                lim12: 70.0,
-                lim16: 700.0,
-                memory: 30.0,
-                sympathy: 70.0,
-                perpetual: 45.0,
-                cartography: 45.0,
+                p11: 290.0,
+                p13: 380.0,
+                lim12: 100.0,
+                lim16: 1000.0,
+                memory: 20.0,
+                sympathy: 55.0,
+                perpetual: 20.0,
+                cartography: 65.0,
             },
             star_log_bonus: 1.0,
             polestar_bonus: 0.5,
             vigil_max_rank: 5.0,
             vigil_rank_bonus: 0.04,
+            vigil_rewards: VigilRewards {
+                three: 5.0,
+                still: 2.0,
+                long: 2.0,
+                fog: 2.0,
+                strangers: 1.5,
+                comet: 5.0,
+            },
+            jet_gc_mult: 1e10,
+            // Each level: every chord x2, for twice the Starlight of the level before.
+            zenith: ZenithEcon {
+                base: 2000.0,
+                growth: 2.0,
+                cartography_growth: 1.7,
+                log_gain: std::f64::consts::LOG10_2,
+            },
             offline_base_hours: 8.0,
             comet: CometEcon {
                 min_sec: 600.0,

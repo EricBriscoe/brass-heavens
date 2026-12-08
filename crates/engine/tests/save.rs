@@ -52,6 +52,26 @@ fn the_age_clock_is_saved_once_it_runs_and_a_bad_one_is_refused() {
 }
 
 #[test]
+fn the_zenith_is_saved_once_it_is_raised_and_a_bad_one_is_refused() {
+    let mut s = new_game(42.0);
+    assert!(!serialize(&s).contains("zenith"));
+    s.zenith = 7.0;
+    let text = serialize(&s);
+    let back = deserialize(&text).unwrap();
+    assert_eq!(back.zenith, 7.0);
+    assert_eq!(serialize(&back), text);
+    for bad in ["0", "-1", "2.5", "\"x\""] {
+        let crafted = text.replace("\"zenith\":7", &format!("\"zenith\":{bad}"));
+        assert_ne!(crafted, text);
+        assert_eq!(
+            deserialize(&crafted).unwrap_err().0,
+            "Save is damaged: zenith",
+            "{bad}"
+        );
+    }
+}
+
+#[test]
 fn vigil_ranks_are_saved_once_there_are_any_and_bad_ones_are_refused() {
     let mut s = new_game(42.0);
     assert!(!serialize(&s).contains("vigilRanks"));

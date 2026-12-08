@@ -10,8 +10,8 @@ run="repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID"
 sleep "${1:-15}" # `build` takes longer than this at its fastest
 for i in $(seq 1 300); do
   n=$(gh api "$run/artifacts?name=site" --jq '.total_count' 2>/dev/null || echo 0)
-  if [ "$n" != 0 ]; then
-    gh run download "$GITHUB_RUN_ID" --name site --dir .
+  # Listed is not yet downloadable: for a moment after it appears, the download can be a 404.
+  if [ "$n" != 0 ] && gh run download "$GITHUB_RUN_ID" --name site --dir .; then
     [ -f dist/index.html ] && [ -f crates/worker/build/index.js ] && exit 0
     echo "::error::The site artifact is missing dist/index.html or crates/worker/build/index.js."
     exit 1

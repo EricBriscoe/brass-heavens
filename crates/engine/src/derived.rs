@@ -262,7 +262,13 @@ pub fn zenith_log(s: &GameState) -> f64 {
 
 pub fn log_global(s: &GameState) -> f64 {
     let e = econ();
+    let comet = if s.flags.truthy("cometNight") {
+        log10(comet_mult(s))
+    } else {
+        0.0
+    };
     zenith_log(s)
+        + comet
         + log10(
             (1.0 + e.star_log_bonus * log10(1.0 + s.starlight_total))
                 * (1.0 + e.polestar_bonus * s.polestars_total),
@@ -346,9 +352,13 @@ pub fn comets_on(s: &GameState) -> bool {
 
 pub fn comet_mult(s: &GameState) -> f64 {
     (if has(s, "e.bright") {
-        10.0
+        econ().comet.bright_mult
     } else {
         econ().comet.mult
+    }) * (if has(s, "e.tails") {
+        econ().comet.tails_mult
+    } else {
+        1.0
     }) * (if s.vigils_done.truthy("comet") {
         econ().vigil_rewards.comet
     } else {

@@ -113,6 +113,12 @@ pub struct CometEcon {
     pub max_sec: f64,
     pub window_sec: f64,
     pub mult: f64,
+    /// Longer Tails: comet multiplier times this.
+    pub tails_mult: f64,
+    /// Brighter Comets' multiplier.
+    pub bright_mult: f64,
+    /// With the Comet-catcher, a comet caught multiplies every chord for the rest of the Night.
+    pub lingers: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -197,12 +203,12 @@ impl Default for Econ {
             // Priced against the Polestars a day each stage earns with the Vigil ranks within
             // reach kept and the Zenith raised, so that the whole ladder takes about a month (the balance bot's `CADENCE`
             // runs measure it).
-            hall_costs: vec![0.0, 5.0, 45_000.0, 300_000.0],
+            hall_costs: vec![0.0, 5.0, 100_000.0, 650_000.0],
             axiom_costs: AxiomCosts {
-                p11: 600.0,
-                p13: 14_000.0,
+                p11: 900.0,
+                p13: 28_000.0,
                 lim12: 170.0,
-                lim16: 2700.0,
+                lim16: 4000.0,
                 memory: 20.0,
                 sympathy: 150.0,
                 perpetual: 20.0,
@@ -225,13 +231,13 @@ impl Default for Econ {
             jet_gc_mult: 1e10,
             gold_mass_mult: 1e10,
             deep_mass: 10.0,
-            sympathy_insight: 10.0,
-            // Each level: every chord x2, for four times the Starlight of the level before.
+            sympathy_insight: 1000.0,
+            // Each level: every chord x1.5, for four times the Starlight of the level before.
             zenith: ZenithEcon {
                 base: 2000.0,
                 growth: 4.0,
                 cartography_growth: 3.0,
-                log_gain: std::f64::consts::LOG10_2,
+                log_gain: 0.176_091_259_055_681_24,
             },
             offline_base_hours: 8.0,
             comet: CometEcon {
@@ -239,6 +245,9 @@ impl Default for Econ {
                 max_sec: 1200.0,
                 window_sec: 3.0,
                 mult: 5.0,
+                tails_mult: 10.0,
+                bright_mult: 100.0,
+                lingers: true,
             },
             crank_lead_sec: 2.0,
             harmonist_budget: vec![0.0, 200.0, 5000.0, 40000.0],

@@ -13,7 +13,8 @@
 //! `NO_RANKS` (keep each Vigil once and leave its further ranks, as a player who ignores them would),
 //! `ABLATE` (comma-separated Ages, or `end` for once every Hall is open: before the Precession that
 //! ends each, print what every star, Axiom, Hall and Vigil reward is worth to a fresh Night), `BAN`
-//! (comma-separated stars and Axioms to leave unbought), `SNAPSHOT` (file for the final export string). Milestones are in calendar time;
+//! (comma-separated stars and Axioms to leave unbought), `AWAY` (`K:H`: every K days, stay away H
+//! hours longer overnight), `SNAPSHOT` (file for the final export string). Milestones are in calendar time;
 //! `--seconds` adds the exact time of each.
 
 // As in the engine: `!(x > 0)` keeps JavaScript's NaN handling, and index loops mirror the TS.
@@ -793,7 +794,17 @@ fn main() {
             } else {
                 86400.0 - (n as f64 - 1.0) * between
             };
-            let gap = jsmath::max(60.0, to_next - m * 60.0);
+            // `AWAY=K:H`: every K days, stay away H hours longer overnight.
+            let away = std::env::var("AWAY").ok().map_or(0.0, |v| {
+                let (k, h) = v.split_once(':').expect("AWAY must be like 7:48");
+                let k: usize = k.parse().expect("AWAY days");
+                if slot + 1 == n && (session_no / n + 1).is_multiple_of(k) {
+                    h.parse::<f64>().expect("AWAY hours") * 3600.0
+                } else {
+                    0.0
+                }
+            });
+            let gap = jsmath::max(60.0, to_next + away - m * 60.0);
             // Leaving: set the machine for its brightest chord, which is what the Age pays for.
             if !endgame_set
                 && bot.s.vigil.as_deref() != Some("still")
@@ -956,12 +967,14 @@ fn main() {
                 }
                 if bot.verbose {
                     println!(
-                        "{} PRECESSION #{} +{} Polestars (age {}, BC 1e{})",
+                        "{} PRECESSION #{} +{} Polestars (age {}, BC 1e{}, zenith {}, comets {})",
                         fmt_t(bot.t),
                         num(bot.s.precessions + 1.0),
                         num(g),
                         fmt_t(bot.s.age_time),
-                        js_to_fixed(bot.s.brightest_age, 1)
+                        js_to_fixed(bot.s.brightest_age, 1),
+                        num(bot.s.zenith),
+                        num(bot.s.stats.comets)
                     );
                 }
                 if std::env::var("VIGIL_PROBE").is_ok() {

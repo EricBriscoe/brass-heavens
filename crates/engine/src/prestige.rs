@@ -108,6 +108,7 @@ pub fn reset_night(s: &mut GameState) {
     s.engages_this_night = 0.0;
     s.brightest = f64::NEG_INFINITY;
     s.vigil_best = f64::NEG_INFINITY;
+    s.flags.remove("cometNight");
     let head = if has(s, "f.head2") {
         2
     } else if has(s, "f.head1") {

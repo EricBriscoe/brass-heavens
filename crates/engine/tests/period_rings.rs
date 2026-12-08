@@ -51,3 +51,33 @@ fn spheres_unmounted_in_the_draft_are_left_out() {
         .collect();
     assert_eq!(keys, ["3:1", "2:1"]);
 }
+
+// How a draft's income per beat would change with one sphere on another period.
+#[test]
+fn a_period_gain_matches_engaging_the_draft_with_that_period() {
+    use brass_engine::actions::set_draft_period;
+    use brass_engine::live::{compile_hall, draft_period_gain};
+    use brass_engine::tuning::avg_per_beat;
+    let s = tuned_with(&[2.0, 3.0, 4.0], Tuned::default());
+    let avg =
+        |s: &brass_engine::state::GameState| avg_per_beat(&compile_hall(s, 0, true).unwrap().c);
+    assert_eq!(draft_period_gain(&s, 0, 0, 2.0), Some(0.0));
+    for p in [1.0, 5.0, 6.0, 8.0, 12.0] {
+        let mut t = s.clone();
+        set_draft_period(&mut t, 0, 0, p);
+        let want = avg(&t) - avg(&s);
+        let got = draft_period_gain(&s, 0, 0, p).unwrap();
+        assert!((got - want).abs() < 1e-12, "p {p}: {got} vs {want}");
+    }
+    // Sphere 0 on 5 rings nothing within Limit 4, so the draft loses its resonances with it.
+    assert!(draft_period_gain(&s, 0, 0, 5.0).unwrap() < 0.0);
+}
+
+#[test]
+fn a_sphere_unmounted_in_the_draft_has_no_gain() {
+    use brass_engine::live::draft_period_gain;
+    let mut s = tuned_with(&[2.0, 3.0, 4.0], Tuned::default());
+    s.halls[0].spheres[2].draft_mounted = false;
+    assert_eq!(draft_period_gain(&s, 0, 2, 6.0), None);
+    assert!(draft_period_gain(&s, 0, 0, 2.0).is_some());
+}

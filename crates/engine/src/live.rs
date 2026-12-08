@@ -6,7 +6,9 @@ use crate::derived::{comet_mult, has, limit, log_g, log_global, log_mass, period
 use crate::jsmath::{self, log10, pow};
 use crate::math::{lcm_safe, popcount};
 use crate::state::GameState;
-use crate::tuning::{ChordInput, Compiled, OrreryInput, chord_value, compile_orrery, high_bit};
+use crate::tuning::{
+    ChordInput, Compiled, OrreryInput, avg_per_beat, chord_value, compile_orrery, high_bit,
+};
 use std::sync::Arc;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -40,6 +42,28 @@ pub struct Live {
 }
 
 pub fn compile_hall(s: &GameState, h: usize, use_draft: bool) -> Option<HallLive> {
+    compile_hall_with(s, h, use_draft, None)
+}
+
+/// log10 of how the draft's average income per beat would change with sphere `i` on period `p`
+/// (0 when equal). None when `i` is not mounted in the draft.
+pub fn draft_period_gain(s: &GameState, h: usize, i: usize, p: f64) -> Option<f64> {
+    let x = s.halls[h].spheres.get(i)?;
+    if !(x.owned && x.draft_mounted) {
+        return None;
+    }
+    let before = avg_per_beat(&compile_hall(s, h, true)?.c);
+    let after = avg_per_beat(&compile_hall_with(s, h, true, Some((i, p)))?.c);
+    Some(if after == before { 0.0 } else { after - before })
+}
+
+/// [`compile_hall`] with sphere `over.0` on period `over.1`.
+fn compile_hall_with(
+    s: &GameState,
+    h: usize,
+    use_draft: bool,
+    over: Option<(usize, f64)>,
+) -> Option<HallLive> {
     let hs = &s.halls[h];
     if !hs.owned {
         return None;
@@ -65,12 +89,13 @@ pub fn compile_hall(s: &GameState, h: usize, use_draft: bool) -> Option<HallLive
     let c = compile_orrery(&OrreryInput {
         periods: idx
             .iter()
-            .map(|&i| {
-                period(if use_draft {
+            .map(|&i| match over {
+                Some((o, p)) if o == i => p,
+                _ => period(if use_draft {
                     &hs.spheres[i].draft_gears
                 } else {
                     &hs.spheres[i].gears
-                })
+                }),
             })
             .collect(),
         log_masses: idx.iter().map(|&i| log_mass(s, h, i)).collect(),

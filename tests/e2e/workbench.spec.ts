@@ -35,10 +35,31 @@ test('the period list shows what each period rings, and marks the live one', asy
   const list = page.getByRole('listbox', { name: 'Copper periods' });
   await expect(list.getByRole('option')).toHaveCount(6); // 1, 2, 3, 4, 6, 9
   await expect(list.getByRole('option', { name: '2, now, rings 3:2 with Tin, rings 2:1 with Iron', exact: true })).toBeVisible();
-  await expect(list.getByRole('option', { name: '1, rings 3:1 with Tin (new), rings 4:1 with Iron (new)', exact: true })).toBeVisible();
-  await expect(list.getByRole('option', { name: '9, rings 3:1 with Tin (new)', exact: true })).toBeVisible(); // not 9:4
+  await expect(list.getByRole('option', { name: '1, more income, rings 3:1 with Tin (new), rings 4:1 with Iron (new)', exact: true })).toBeVisible();
+  await expect(list.getByRole('option', { name: '9, less income, rings 3:1 with Tin (new)', exact: true })).toBeVisible(); // not 9:4
   await expect(list.getByRole('option', { name: '2, now', exact: false })).toHaveAttribute('aria-selected', 'true');
   await expect(list).not.toContainText(/×|income/i);
+});
+
+test('each period in the list is green if it would raise the draft\'s income, red if it would lower it', async ({ context }) => {
+  const page = await open(context);
+  await page.getByRole('group', { name: 'Copper period' }).locator('button.value').click();
+  const list = page.getByRole('listbox', { name: 'Copper periods' });
+  const option = (p: string) => list.getByRole('option').filter({ has: page.locator('.p', { hasText: new RegExp(`^${p}$`) }) });
+  await expect(option('1')).toHaveClass(/\bbetter\b/);
+  await expect(option('9')).toHaveClass(/\bworse\b/);
+  await expect(option('2')).not.toHaveClass(/\b(better|worse)\b/); // the draft's own period
+  const green = await option('1').locator('.p').evaluate((e) => getComputedStyle(e).color);
+  const red = await option('9').locator('.p').evaluate((e) => getComputedStyle(e).color);
+  expect(green).not.toBe(red);
+});
+
+test('the step buttons are green or red by what one step would do to the draft\'s income', async ({ context }) => {
+  const page = await open(context);
+  const copper = page.getByRole('group', { name: 'Copper period' });
+  // Copper on 2: a step to 1 raises the draft's income, a step to 3 lowers it.
+  await expect(copper.getByRole('button', { name: 'Shorter, more income', exact: true })).toHaveClass(/\bbetter\b/);
+  await expect(copper.getByRole('button', { name: 'Longer, less income', exact: true })).toHaveClass(/\bworse\b/);
 });
 
 test('the list picks with the keyboard and closes with Escape, back on the period', async ({ context }) => {
@@ -112,6 +133,7 @@ test('in the Fog the list shows periods but not what they ring', async ({ contex
   await expect(list.getByRole('option', { name: '2, now', exact: true })).toBeVisible();
   await expect(list.getByRole('option', { name: '1', exact: true })).toBeVisible();
   await expect(list).not.toContainText(/\d:\d|new/);
+  await expect(page.locator('.picker .better, .picker .worse')).toHaveCount(0);
 });
 
 test('an unmounted sphere’s list is drawn solid, above the rows below it', async ({ context }) => {

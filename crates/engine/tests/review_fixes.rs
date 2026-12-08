@@ -89,6 +89,9 @@ fn review_3_auto_dawn_waits_while_a_vigil_is_unkept() {
     s.vigil = Some("long".into());
     assert!(!auto_dawn_allowed(&s));
     s.vigils_done.set("long");
+    // Kept once, with ranks left to keep: the Night is still the player's.
+    assert!(!auto_dawn_allowed(&s));
+    s.vigil_ranks.insert("long", 5.0);
     assert!(auto_dawn_allowed(&s));
 }
 

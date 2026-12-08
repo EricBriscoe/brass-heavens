@@ -96,6 +96,10 @@ pub struct Econ {
     /// G = (1 + starLogBonus * log10(1 + Starlight earned ever)) * (1 + polestarBonus * Polestars earned ever)
     pub star_log_bonus: f64,
     pub polestar_bonus: f64,
+    /// Ranks a Vigil can be kept to (1 = once, the rule before ranks), and what each rank after the
+    /// first adds to the Polestars an Age earns.
+    pub vigil_max_rank: f64,
+    pub vigil_rank_bonus: f64,
     pub offline_base_hours: f64,
     pub comet: CometEcon,
     pub crank_lead_sec: f64,
@@ -137,21 +141,24 @@ impl Default for Econ {
                 power: 1.5,
                 full_age_sec: 86400.0,
             },
-            // Priced against the Polestars a day each stage earns, so that the whole ladder takes
-            // about a month (the balance bot's `CADENCE` runs measure it).
-            hall_costs: vec![0.0, 5.0, 250.0, 560.0],
+            // Priced against the Polestars a day each stage earns with the Vigil ranks within
+            // reach kept, so that the whole ladder takes about a month (the balance bot's `CADENCE`
+            // runs measure it).
+            hall_costs: vec![0.0, 5.0, 470.0, 1050.0],
             axiom_costs: AxiomCosts {
-                p11: 110.0,
-                p13: 150.0,
-                lim12: 50.0,
-                lim16: 380.0,
-                memory: 20.0,
-                sympathy: 40.0,
-                perpetual: 30.0,
-                cartography: 30.0,
+                p11: 200.0,
+                p13: 270.0,
+                lim12: 70.0,
+                lim16: 700.0,
+                memory: 30.0,
+                sympathy: 70.0,
+                perpetual: 45.0,
+                cartography: 45.0,
             },
             star_log_bonus: 1.0,
             polestar_bonus: 0.5,
+            vigil_max_rank: 5.0,
+            vigil_rank_bonus: 0.04,
             offline_base_hours: 8.0,
             comet: CometEcon {
                 min_sec: 600.0,

@@ -5,6 +5,7 @@ mod common;
 use brass_engine::advance::{advance_beats, new_report};
 use brass_engine::content::firmament::NODES;
 use brass_engine::decimal::Decimal;
+use brass_engine::derived::{rank_bonus, vigil_next_goal, vigil_rank};
 use brass_engine::milestones::after_segment;
 use brass_engine::prestige::{
     age_share, buy_axiom, buy_hall, buy_node, can_dawn, can_precess, cheapest_node, dawn,
@@ -185,6 +186,57 @@ fn vigils_grants_the_reward_once_when_the_goal_is_reached() {
 }
 
 #[test]
+fn vigils_kept_past_the_first_goal_gain_ranks() {
+    // Three: goals 8, 13, 20, 24, 27.
+    let mut s = new_game(1.0);
+    s.vigil = Some("three".into());
+    s.vigil_best = 13.5;
+    after_segment(&mut s);
+    assert!(s.vigils_done.truthy("three"));
+    assert_eq!(vigil_rank(&s, "three"), 2.0);
+    assert_eq!(vigil_next_goal(&s, "three"), Some(20.0));
+    // Two ranks in one Night, announced once.
+    s.events.clear();
+    s.vigil_best = 25.0;
+    after_segment(&mut s);
+    after_segment(&mut s);
+    assert_eq!(vigil_rank(&s, "three"), 4.0);
+    assert_eq!(
+        s.events
+            .iter()
+            .filter(|e| matches!(e, GameEvent::Vigil { .. }))
+            .count(),
+        1
+    );
+    s.vigil_best = 99.0;
+    after_segment(&mut s);
+    assert_eq!(vigil_rank(&s, "three"), 5.0);
+    assert_eq!(vigil_next_goal(&s, "three"), None);
+    // A Vigil kept before ranks existed is at rank 1; one never kept is at 0.
+    let mut old = new_game(1.0);
+    old.vigils_done.set("fog");
+    assert_eq!(
+        (vigil_rank(&old, "fog"), vigil_rank(&old, "lead")),
+        (1.0, 0.0)
+    );
+    assert_eq!(vigil_next_goal(&old, "fog"), Some(43.0));
+}
+
+#[test]
+fn each_vigil_rank_after_the_first_adds_four_percent_to_an_ages_polestars() {
+    let mut s = new_game(1.0);
+    s.age_time = 10.0 * 86400.0;
+    s.brightest_age = 40.0; // 8 a day
+    s.vigils_done.set("three");
+    s.vigils_done.set("fog");
+    assert_eq!((rank_bonus(&s), polestar_gain(&s)), (1.0, 80.0));
+    s.vigil_ranks.insert("three", 4.0);
+    s.vigil_ranks.insert("fog", 2.0);
+    assert_eq!(rank_bonus(&s), 1.16);
+    assert_eq!(polestar_gain(&s), 92.0);
+}
+
+#[test]
 fn precession_polestars_come_from_the_brightest_chord_of_the_age() {
     let mut s = new_game(1.0);
     s.age_time = 86400.0;
@@ -294,9 +346,9 @@ fn precession_halls_and_axioms_cost_polestars() {
     assert!(buy_hall(&mut s, 1));
     assert!(s.halls[1].owned);
     assert_eq!(s.polestars, 0.0);
-    s.polestars = 109.0;
+    s.polestars = 199.0;
     assert!(!buy_axiom(&mut s, "p11"));
-    s.polestars = 110.0;
+    s.polestars = 200.0;
     assert!(buy_axiom(&mut s, "p11"));
     assert!(s.axioms.truthy("p11"));
 }

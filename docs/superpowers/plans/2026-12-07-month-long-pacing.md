@@ -25,10 +25,13 @@ The Antimatter Dimensions mapping ("each layer is a wall, lower layers automate,
 
 - **Night:** Starlight = floor(rate × share), rate = 3·10^(0.1·(log B − 7)), share = Night length / 15 min, squared while under 1. A Night of any length pays for all of its time, online or away.
 - **Age:** Polestars = floor(rate × Age length / 1 day), rate = ((log B of the Age − 24) / 4)^1.5. The Age clock runs with the game clock and restarts at Precession.
-- **Prices (Polestars):** Glass 5, Jet 250, Gold 560; Duodecad 50, Eleventh Wheel 110, Sedecad 380, Thirteenth Wheel 150; Memory of Light 20, Perpetual Motion 30, Stellar Cartography 30, Sympathetic Strings 40. They live in `Econ` (`hallCosts`, `axiomCosts`), so the bot's `ECON` patch can move them.
+- **Vigil ranks (Stage 2):** every Vigil can be kept again at a harder goal, to rank 5. Each rank after the first adds 4% to the Polestars an Age earns a day (32 ranks, up to ×2.28). This is what makes playing well shorten the month.
+- **Prices (Polestars), with Stage 2:** Glass 5, Jet 470, Gold 1050; Duodecad 70, Eleventh Wheel 200, Sedecad 700, Thirteenth Wheel 270; Memory of Light 30, Perpetual Motion 45, Stellar Cartography 45, Sympathetic Strings 70. They live in `Econ` (`hallCosts`, `axiomCosts`), so the bot's `ECON` patch can move them. (Stage 1 shipped them at Jet 250, Gold 560; 50, 110, 380, 150; 20, 30, 30, 40.)
 - Nothing can soft-lock: both currencies accrue with time at any brightness above the floor.
 
 ### Measured (bot, `CADENCE` runs, new game)
+
+Stage 1 (no ranks, Stage 1 prices):
 
 | Player | Played | First Precession | Limit 12 | Limit 16 | Third Hall | Great Chord |
 |---|---|---|---|---|---|---|
@@ -36,9 +39,27 @@ The Antimatter Dimensions mapping ("each layer is a wall, lower layers automate,
 | 2 sessions of 10 min a day | 12 h | day 2.1 | day 4.1 | day 19.4 | day 23.1 | day 30.4 |
 | 1 session of 15 min a day | 10 h | day 4.0 | day 8.0 | day 25.0 | day 28.0 | day 36.0 |
 
-Before (same bot, one sitting): Great Chord at 12 h 53 min.
+Before (same bot, one sitting): Great Chord at 12 h 53 min. In Stage 1, playing four times as much finished only 7% sooner, and the waits for Sedecad and Gold were six to seven days with eight Vigils and tuning to fill them.
 
-The table also shows what Stage 1 leaves open: playing four times as much finishes 7% sooner, and the waits for Sedecad and Gold are six to seven days with eight Vigils and tuning to fill them. Stage 2 exists for that.
+Stage 2 (Vigil ranks, Stage 2 prices):
+
+| Player | Played | First Precession | Limit 12 | Limit 16 | Third Hall | Great Chord |
+|---|---|---|---|---|---|---|
+| 4 sessions of 20 min a day, every rank kept | 35 h | day 0.6 | day 3.1 | day 16.6 | day 19.1 | day 24.1 |
+| 2 sessions of 10 min a day, every rank kept | 11 h | day 1.4 | day 4.4 | day 19.1 | day 21.1 | day 27.4 |
+| 1 session of 15 min a day, every rank kept | 9 h | day 3.0 | day 7.0 | day 24.0 | day 27.0 | day 34.0 |
+| 2 sessions of 10 min a day, each Vigil kept once (`NO_RANKS`) | 15 h | day 1.4 | day 4.4 | day 25.1 | day 29.1 | day 39.4 |
+
+What each Vigil reaches within its rule in two hours (`VIGIL_PROBE`, log10), which the rank goals are nine tenths of:
+
+| Stage | Silence | Three | Still Hand | Long Count | Fog | Strangers | Comet | Lead |
+|---|---|---|---|---|---|---|---|---|
+| End of the first Age (10^48) | 27 | 15 | 50 | 48 | 48 | 24 | 49 | 41 |
+| Limit 12 (10^65) | 31 | 28 | 64 | 64 | 65 | 29 | 65 | 52 |
+| 11-gear (10^82) | 43 | 30 | 81 | 70 | 83 | 42 | 83 | 66 |
+| Limit 16 (10^92) | 49 | 25 | — | 87 | 91 | 43 | 89 | 71 |
+
+(The Still Hand column is from the acceptance runs, after the bot learned to spend its three Engages at 5, 15 and 25 minutes.)
 
 ## Global Constraints
 
@@ -46,7 +67,7 @@ The table also shows what Stage 1 leaves open: playing four times as much finish
 - No save version bump. A new save key is optional on load and written only when it holds something, so a save without it round-trips byte for byte (`typescript_saves_load_as_in_typescript`).
 - UI text: numbers, events and static rule explainers only. No hints, no repeating toasts.
 - Before a PR: `cargo fmt --all`, both `cargo clippy` lines of CI with `-D warnings`, `cargo test --workspace`, `npx playwright test --project=chrome`.
-- Acceptance for any balance change: `CADENCE=4x20 OPENING=180 bot 1500`, `CADENCE=2x10 OPENING=120 bot 1500` and `CADENCE=1x15 OPENING=60 bot 1800` all end between day 24 and day 38.
+- Acceptance for any balance change: `CADENCE=4x20 OPENING=180 bot 1500`, `CADENCE=2x10 OPENING=120 bot 1500` and `CADENCE=1x15 OPENING=60 bot 1800` all end between day 22 and day 36, and `NO_RANKS=1 CADENCE=2x10 OPENING=120 bot 1800` by day 42.
 
 ## Review Focus
 
@@ -95,28 +116,28 @@ The table also shows what Stage 1 leaves open: playing four times as much finish
 
 ---
 
-## Stage 2: Vigil ranks, so that playing well shortens the month
+## Stage 2: Vigil ranks, so that playing well shortens the month (shipped)
 
-Each Vigil can be kept again at a harder goal. Rank 1 is today's Vigil and reward. Every rank after the first adds 4% to the Polestars an Age earns a day (32 ranks, up to ×2.28). A player who keeps them as they come within reach should finish in about three weeks; one who ignores them, in about five. Prices rise to keep the three acceptance runs in range with the bot keeping ranks.
+Each Vigil can be kept again at a harder goal. Rank 1 is the old Vigil and reward. Every rank after the first adds 4% to the Polestars an Age earns a day.
 
 ### Task 5: Ranks in the engine
 
-**Files:** `crates/engine/src/content/vigils.rs`, `crates/engine/src/{state.rs,save.rs,milestones.rs,prestige.rs}`, `crates/engine/tests/prestige.rs`
+**Files:** `crates/engine/src/content/{vigils.rs,economy.rs}`, `crates/engine/src/{state.rs,save.rs,milestones.rs,derived.rs,prestige.rs,automation.rs}`, `crates/engine/tests/{prestige.rs,save.rs,review_fixes.rs,scenarios.rs}`
 
 **Interfaces:**
-- Produces: `VigilDef::goals: [f64; 5]` (`goals[0]` is today's `goal`); `GameState::vigil_ranks: Record<f64>` (save key `vigilRanks`, optional, omitted when empty; a Vigil in `vigils_done` with no entry is rank 1); `prestige::vigil_rank(s, id) -> usize`; `prestige::rank_bonus(s) -> f64` = 1 + 0.04 × ranks beyond the first, a factor of `polestar_rate`; `Econ::vigil_rank_bonus` (0.04; 0 for the fixture).
-- Goals: for rank r ≥ 2, 90% (in log10, rounded down) of what `VIGIL_PROBE` reaches in two hours at the end of the stage that rank belongs to: rank 2 at the end of Age 1, rank 3 with Limit 12 and the 11-gear, rank 4 with Limit 16, rank 5 with Limit 16, the 13-gear and three Halls.
+- Produces: `VigilDef::goals: [f64; MAX_RANK]`; `GameState::vigil_ranks: Record<f64>` (save key `vigilRanks`, optional, omitted when empty, values 2 to 5; a Vigil in `vigils_done` with no entry is rank 1); `derived::{vigil_max_rank() -> f64, vigil_rank(s, id) -> f64, vigil_next_goal(s, id) -> Option<f64>, rank_bonus(s) -> f64}`; `Econ::{vigil_max_rank (5; 1 for the fixture), vigil_rank_bonus (0.04)}`. `polestar_rate` includes `rank_bonus`.
+- Goals (log10): Silence 9, 24, 28, 38, 44; Three 8, 13, 20, 24, 27; Still Hand 12, 33, 45, 58, 66; Long Count 14, 42, 54, 60, 76; Fog 12, 43, 58, 73, 81; Strangers 10, 21, 26, 37, 40; Comet 13, 43, 58, 73, 80; Lead 9, 36, 46, 58, 63.
 
-- [ ] Tests: reaching `goals[1]` under the rule raises the rank to 2 once; reaching `goals[3]` from rank 1 raises it to 4 in one Night; `polestar_rate` at 40 with three ranks beyond the first is 8 × 1.12; a save with `vigilRanks` round-trips and one without it loads as before.
-- [ ] Implement in `after_segment` (the check that sets `vigils_done` today), emit the existing `GameEvent::Vigil` for each rank.
+- [x] Tests: `vigils_kept_past_the_first_goal_gain_ranks`, `each_vigil_rank_after_the_first_adds_four_percent_to_an_ages_polestars`, `vigil_ranks_are_saved_once_there_are_any_and_bad_ones_are_refused`, `review_3_auto_dawn_waits_while_a_vigil_is_unkept` (Auto-Dawn stays out of a Vigil with ranks left).
+- [x] Implement in `after_segment`: every rank the Night's best chord within the rule has reached, at once, one `GameEvent::Vigil`.
 
 ### Task 6: Ranks in the game and the bot
 
-**Files:** `crates/game/src/ui/panels/vigils.rs`, `crates/game/src/ui/panels/halls.rs`, `crates/engine/src/bin/bot.rs`, `tests/e2e/`
+**Files:** `crates/game/src/ui/panels/vigils.rs`, `crates/game/src/ui/app.rs`, `crates/engine/src/bin/bot.rs`, `tests/e2e/vigils.spec.ts`
 
-- [ ] Vigils tab: rank kept (of 5), the next goal, and the standing rule "Each rank after the first: Polestars +4%". Halls tab: the rate shown includes the bonus.
-- [ ] Bot: once a Night, begin the Vigil whose next goal is furthest below what the last probe of that Vigil reached; give up after an hour.
-- [ ] Reprice with the acceptance runs; record the new table here.
+- [x] Vigils tab: rank kept (of 5), the next goal, and the standing rule. The Halls tab rate includes the bonus. The toast for a rank names it.
+- [x] Bot: begins the Vigil whose next rank looks surest once the Firmament is relit, judged from what that Vigil reached last time; leaves it when no further rank is near; a Precession that buys something comes first. `NO_RANKS` keeps each Vigil once.
+- [x] Repriced with the acceptance runs (tables above).
 
 ## Stage 3: a use for Starlight after the Firmament is lit
 

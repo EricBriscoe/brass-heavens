@@ -310,6 +310,9 @@ pub struct GameState {
 
     pub vigil: Option<String>,
     pub vigils_done: Record<bool>,
+    /// Rank each Vigil has been kept to, once past the first (a Vigil in `vigils_done` with no
+    /// entry here is at rank 1).
+    pub vigil_ranks: Record<f64>,
 
     pub age: f64,
     pub polestars: f64,
@@ -399,6 +402,7 @@ pub fn new_game(seed: f64) -> GameState {
         dawns: 0.0,
         vigil: None,
         vigils_done: Record::new(),
+        vigil_ranks: Record::new(),
         age: 1.0,
         polestars: 0.0,
         polestars_total: 0.0,

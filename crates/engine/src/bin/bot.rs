@@ -10,6 +10,7 @@
 //! `CADENCE` (`NxM`: play N sessions a day of M minutes and be away the rest, as a person does;
 //! time away runs through the game's own offline catch-up), `OPENING` (minutes of the first
 //! session), `VIGIL_PROBE` (before each Precession, print how bright each Vigil gets from there),
+//! `NO_RANKS` (keep each Vigil once and leave its further ranks, as a player who ignores them would),
 //! `SNAPSHOT` (file for the final export string). Milestones are in calendar time;
 //! `--seconds` adds the exact time of each.
 
@@ -21,10 +22,11 @@ use brass_engine::advance::{AdvanceOpts, advance_time, catch_up};
 use brass_engine::automation::auto_buy;
 use brass_engine::cache::invalidate;
 use brass_engine::content::economy::{Econ, econ, set_econ};
-use brass_engine::content::vigils::VIGILS;
+use brass_engine::content::vigils::{VIGILS, VigilDef};
 use brass_engine::decimal::{Decimal, js_number_to_string, js_to_fixed};
 use brass_engine::derived::{
-    BuyItem, blocker, cost_of, depth_cap, has, limit, primes_unlocked, tempo,
+    BuyItem, blocker, cost_of, depth_cap, has, limit, primes_unlocked, tempo, vigil_next_goal,
+    vigil_rank,
 };
 use brass_engine::harmonist::{Goal, apply_periods, harmonize};
 use brass_engine::jsmath::{self, log10, pow, string_to_number};
@@ -131,6 +133,8 @@ struct Bot {
     t: f64,
     ms: Vec<(&'static str, f64)>,
     en_cache: HashMap<(BuyItem, u64), (f64, f64)>,
+    /// What each Vigil last reached within its rule, and the brightest chord ever sounded then.
+    vigil_seen: HashMap<&'static str, (f64, f64)>,
     verbose: bool,
 }
 
@@ -147,7 +151,32 @@ impl Bot {
                 harmonize(s, i, budget, Goal::Income, 300.0, None);
             }
         }
-        engage(s);
+        // The Still Hand allows three Engages a Night: spend them at set times (`still_hand`),
+        // not on every purchase.
+        if s.vigil.as_deref() != Some("still") {
+            engage(s);
+        }
+    }
+
+    /// Under The Still Hand, engage what has been built so far at 5, 15 and 25 minutes.
+    fn still_hand(&mut self) {
+        const DUE: [f64; 3] = [300.0, 900.0, 1500.0];
+        let s = &mut self.s;
+        if s.vigil.as_deref() != Some("still") {
+            return;
+        }
+        let used = s.engages_this_night as usize;
+        if used < DUE.len() && s.night_time >= DUE[used] {
+            for i in 0..s.halls.len() {
+                if s.halls[i].owned && s.halls[i].spheres.iter().any(|x| x.owned) {
+                    harmonize(s, i, 2500.0, Goal::Income, 300.0, None);
+                }
+            }
+            if !engage(s) {
+                // Nothing new to engage: count the slot as used so the next one can come.
+                s.engages_this_night += 1.0;
+            }
+        }
     }
 
     fn enablers(&self) -> Vec<BuyItem> {
@@ -328,6 +357,7 @@ impl Bot {
                 t: 0.0,
                 ms: Vec::new(),
                 en_cache: HashMap::new(),
+                vigil_seen: HashMap::new(),
                 verbose: false,
             };
             start_vigil(&mut p.s, v.id);
@@ -359,6 +389,41 @@ impl Bot {
         );
     }
 
+    /// The Vigil to begin at the next Dawn: one whose next rank looks within reach, the surest
+    /// first. A Vigil never tried is judged by the brightest chord of the Night; one tried before by
+    /// what it reached then, plus however much brighter the machine has become since. Ranks after
+    /// the first wait for the Firmament to be relit.
+    fn pick_vigil(&self) -> Option<&'static VigilDef> {
+        let s = &self.s;
+        if !has(s, "a.vigil") {
+            return None;
+        }
+        let relit = self.next_node_cost().is_none();
+        let first_only = std::env::var("NO_RANKS").is_ok();
+        VIGILS
+            .iter()
+            .filter_map(|v| {
+                if first_only && vigil_rank(s, v.id) >= 1.0 {
+                    return None;
+                }
+                let goal = vigil_next_goal(s, v.id)?;
+                let reach = match self.vigil_seen.get(v.id) {
+                    Some(&(best, at)) if relit => {
+                        // Tried and still short: only worth another Night once things changed.
+                        if s.brightest_ever < at + 3.0 && best < goal {
+                            return None;
+                        }
+                        best + (s.brightest_ever - at)
+                    }
+                    Some(_) => return None,
+                    None => s.brightest - 1.0,
+                };
+                (goal <= reach).then_some((v, reach - goal))
+            })
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|x| x.0)
+    }
+
     /// The cheapest star that could be lit next.
     fn next_node_cost(&self) -> Option<f64> {
         let s = &self.s;
@@ -367,6 +432,14 @@ impl Bot {
             .filter(|id| !s.nodes.truthy(id) && node_blocker(s, id).is_none())
             .map(|id| node_cost(s, id))
             .min_by(f64::total_cmp)
+    }
+
+    /// Precession now would pay for the next Hall or Axiom.
+    fn buys_next(&self) -> bool {
+        can_precess(&self.s)
+            && self
+                .next_ps_cost()
+                .is_some_and(|c| self.s.polestars + polestar_gain(&self.s) >= c)
     }
 
     /// The price of the next Hall or Axiom in the bot's order.
@@ -560,11 +633,11 @@ fn main() {
         t: 0.0,
         ms: Vec::new(),
         en_cache: HashMap::new(),
+        vigil_seen: HashMap::new(),
         verbose,
     };
     let mut last_status = 0.0;
     let status_every = if cadence.is_some() { 86400.0 } else { 3600.0 };
-    let mut vigil_idx = 0;
     let mut endgame_set = false;
     let mut session_left = match cadence {
         Some((_, m)) => jsmath::max(m, opening) * 60.0,
@@ -606,6 +679,7 @@ fn main() {
         bot.s.events.clear();
         if !endgame_set {
             bot.shop();
+            bot.still_hand();
         }
         bot.milestones();
         if !endgame_set && bot.try_endgame() {
@@ -620,19 +694,24 @@ fn main() {
         if can_dawn(&bot.s) {
             let s = &bot.s;
             let g = dawn_gain(s);
-            let vigil = if has(s, "a.vigil") {
-                VIGILS[vigil_idx.min(VIGILS.len())..]
-                    .iter()
-                    .find(|v| !s.vigils_done.truthy(v.id) && v.goal <= s.brightest - 1.0)
-            } else {
+            // A Precession that buys something comes before another Vigil.
+            let vigil = if bot.buys_next() {
                 None
+            } else {
+                bot.pick_vigil()
             };
             let ready = match dawn_after {
                 Some(after) => g >= 1.0 && s.night_time >= after,
                 None => {
                     s.night_time >= econ().starlight.full_night_sec
                         && match s.vigil.as_deref() {
-                            Some(v) => s.vigils_done.truthy(v) || s.night_time > 3600.0,
+                            // Leave a Vigil once no further rank is near, or after two hours.
+                            Some(v) => {
+                                s.night_time > 7200.0
+                                    || (s.night_time >= 1800.0
+                                        && vigil_next_goal(s, v)
+                                            .is_none_or(|goal| s.vigil_best + 2.0 < goal))
+                            }
                             None => {
                                 vigil.is_some()
                                     || bot.next_node_cost().is_some_and(|c| s.starlight + g >= c)
@@ -654,10 +733,22 @@ fn main() {
                             .unwrap_or_default()
                     );
                 }
+                if let Some(left) = VIGILS.iter().find(|v| s.vigil.as_deref() == Some(v.id)) {
+                    let seen = (s.vigil_best, s.brightest_ever);
+                    if bot.verbose {
+                        println!(
+                            "{} Vigil {} reached 1e{}, rank {}",
+                            fmt_t(bot.t),
+                            left.name,
+                            js_to_fixed(s.vigil_best, 1),
+                            num(vigil_rank(s, left.id))
+                        );
+                    }
+                    bot.vigil_seen.insert(left.id, seen);
+                }
                 match vigil {
                     Some(v) => {
                         start_vigil(&mut bot.s, v.id);
-                        vigil_idx = VIGILS.iter().position(|x| x.id == v.id).expect("a vigil") + 1;
                     }
                     None => {
                         dawn(&mut bot.s, None);
@@ -670,9 +761,16 @@ fn main() {
             }
         }
         // Precess once the Age's Polestars buy the next Hall or Axiom.
-        if can_precess(&bot.s) {
+        if bot.buys_next() {
             let g = polestar_gain(&bot.s);
-            if bot.next_ps_cost().is_some_and(|c| bot.s.polestars + g >= c) {
+            {
+                if let Some(left) = VIGILS.iter().find(|v| bot.s.vigil.as_deref() == Some(v.id)) {
+                    // A Vigil cut short says nothing about what it can reach.
+                    if bot.s.night_time >= 1800.0 && bot.s.vigil_best.is_finite() {
+                        let seen = (bot.s.vigil_best, bot.s.brightest_ever);
+                        bot.vigil_seen.insert(left.id, seen);
+                    }
+                }
                 if bot.verbose {
                     println!(
                         "{} PRECESSION #{} +{} Polestars (age {}, BC 1e{})",
@@ -687,7 +785,6 @@ fn main() {
                     bot.probe_vigils();
                 }
                 precess(&mut bot.s);
-                vigil_idx = 0;
                 bot.spend_polestars();
                 bot.spend_starlight();
                 Bot::retune(&mut bot.s, 2500.0);
@@ -724,7 +821,10 @@ fn main() {
                     .collect::<Vec<_>>()
                     .join("/"),
                 s.nodes.len(),
-                s.vigils_done.len()
+                VIGILS
+                    .iter()
+                    .map(|v| num(vigil_rank(s, v.id)))
+                    .collect::<String>()
             );
         }
     }
@@ -733,8 +833,12 @@ fn main() {
         println!("{:>8}  {}  {n}", fmt_t(*t), days(*t));
     }
     println!(
-        "ended: {}  dawns {}  precessions {}  total {} ({})  played {}",
+        "ended: {}  vigil ranks {}  dawns {}  precessions {}  total {} ({})  played {}",
         bot.s.ended,
+        VIGILS
+            .iter()
+            .map(|v| num(vigil_rank(&bot.s, v.id)))
+            .collect::<String>(),
         num(bot.s.dawns),
         num(bot.s.precessions),
         fmt_t(bot.t),

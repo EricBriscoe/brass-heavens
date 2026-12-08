@@ -2,7 +2,9 @@
 
 use crate::cache::version_of;
 use crate::content::halls::HALLS;
-use crate::derived::{comet_mult, has, limit, log_g, log_global, log_mass, period, strength};
+use crate::derived::{
+    comet_mult, gc_mult, has, limit, log_g, log_global, log_mass, period, strength,
+};
 use crate::jsmath::{self, log10, pow};
 use crate::math::{lcm_safe, popcount};
 use crate::state::GameState;
@@ -164,7 +166,7 @@ pub fn build_syzygy(s: &GameState, halls: &[HallLive]) -> Option<SyzData> {
                 continue;
             }
             sum_gc += pow(10.0, hl.c.log_full - r#ref);
-            let gc = HALLS[hl.hall].gc_mult;
+            let gc = gc_mult(hl.hall);
             for (j, &i) in hl.idx.iter().enumerate() {
                 ps.push(hl.c.periods[j]);
                 lm.push(log_mass(s, hl.hall, i) + gc.map_or(0.0, log10));

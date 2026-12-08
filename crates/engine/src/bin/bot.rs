@@ -11,7 +11,9 @@
 //! time away runs through the game's own offline catch-up), `OPENING` (minutes of the first
 //! session), `VIGIL_PROBE` (before each Precession, print how bright each Vigil gets from there),
 //! `NO_RANKS` (keep each Vigil once and leave its further ranks, as a player who ignores them would),
-//! `SNAPSHOT` (file for the final export string). Milestones are in calendar time;
+//! `ABLATE` (comma-separated Ages, or `end` for once every Hall is open: before the Precession that
+//! ends each, print what every star, Axiom, Hall and Vigil reward is worth to a fresh Night), `BAN`
+//! (comma-separated stars and Axioms to leave unbought), `SNAPSHOT` (file for the final export string). Milestones are in calendar time;
 //! `--seconds` adds the exact time of each.
 
 // As in the engine: `!(x > 0)` keeps JavaScript's NaN handling, and index loops mirror the TS.
@@ -26,7 +28,7 @@ use brass_engine::content::vigils::{VIGILS, VigilDef};
 use brass_engine::decimal::{Decimal, js_number_to_string, js_to_fixed};
 use brass_engine::derived::{
     BuyItem, blocker, cost_of, depth_cap, has, limit, primes_unlocked, tempo, vigil_next_goal,
-    vigil_rank,
+    vigil_rank, zenith_log,
 };
 use brass_engine::harmonist::{Goal, apply_periods, harmonize};
 use brass_engine::jsmath::{self, log10, pow, string_to_number};
@@ -34,12 +36,25 @@ use brass_engine::live::live;
 use brass_engine::math::log_add;
 use brass_engine::prestige::{
     axiom_cost, buy_axiom, buy_hall, buy_node, can_dawn, can_precess, dawn, dawn_gain, hall_cost,
-    node_blocker, node_cost, polestar_gain, precess, start_vigil,
+    node_blocker, node_cost, polestar_gain, precess, raise_zenith, reset_night, start_vigil,
+    zenith_blocker, zenith_cost,
 };
 use brass_engine::save::{deserialize, export_string, serialize};
 use brass_engine::state::{GameState, new_game};
 use brass_engine::tuning::avg_per_beat;
 use std::collections::HashMap;
+
+/// `BAN`: stars and Axioms the bot leaves unbought, to measure a game without them.
+fn banned(id: &str) -> bool {
+    static BAN: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    BAN.get_or_init(|| {
+        std::env::var("BAN")
+            .map(|b| b.split(',').map(str::to_string).collect())
+            .unwrap_or_default()
+    })
+    .iter()
+    .any(|b| b == id)
+}
 
 fn fmt_t(t: f64) -> String {
     format!(
@@ -114,19 +129,22 @@ enum Ps {
     Axiom(&'static str),
 }
 
-const PS_ORDER: [Ps; 11] = [
-    Ps::Hall(1),
-    Ps::Axiom("lim12"),
-    Ps::Axiom("memory"),
-    Ps::Axiom("perpetual"),
-    Ps::Axiom("p11"),
-    Ps::Axiom("sympathy"),
-    Ps::Axiom("cartography"),
-    Ps::Axiom("lim16"),
-    Ps::Axiom("p13"),
-    Ps::Hall(2),
-    Ps::Hall(3),
-];
+/// The order the bot buys Halls and Axioms in; `PS_ORDER` (comma-separated: `hall1`..`hall3` and
+/// Axiom ids) replaces it.
+fn ps_order() -> &'static [Ps] {
+    static ORDER: std::sync::OnceLock<Vec<Ps>> = std::sync::OnceLock::new();
+    ORDER.get_or_init(|| {
+        let text = std::env::var("PS_ORDER").unwrap_or_else(|_| {
+            "hall1,lim12,p11,lim16,cartography,sympathy,p13,memory,perpetual,hall2,hall3".into()
+        });
+        text.split(',')
+            .map(|x| match x.strip_prefix("hall") {
+                Some(h) => Ps::Hall(h.parse().expect("hall number")),
+                None => Ps::Axiom(x.to_string().leak()),
+            })
+            .collect()
+    })
+}
 
 struct Bot {
     s: GameState,
@@ -135,10 +153,18 @@ struct Bot {
     en_cache: HashMap<(BuyItem, u64), (f64, f64)>,
     /// What each Vigil last reached within its rule, and the brightest chord ever sounded then.
     vigil_seen: HashMap<&'static str, (f64, f64)>,
+    /// The brightest chord ever sounded, less what the Zenith added (a Vigil has no Zenith).
+    bare_ever: f64,
     verbose: bool,
 }
 
 impl Bot {
+    fn note_bare(&mut self) {
+        if self.s.vigil.is_none() {
+            self.bare_ever = jsmath::max(self.bare_ever, self.s.brightest - zenith_log(&self.s));
+        }
+    }
+
     fn mark(&mut self, name: &'static str) {
         if !self.ms.iter().any(|m| m.0 == name) {
             self.ms.push((name, self.t));
@@ -230,7 +256,10 @@ impl Bot {
         if limit(&self.s) < 12.0 || !self.s.halls[1].owned {
             return;
         }
-        let want = [10, 8, 1, 1];
+        // `WANT`: spheres to buy in each Hall (the ending needs 8 in Glass and 1 in Jet and Gold).
+        let want: Vec<usize> = std::env::var("WANT")
+            .map(|w| w.split(',').map(|x| x.parse().expect("WANT")).collect())
+            .unwrap_or_else(|_| vec![10, 8, 1, 1]);
         for _ in 0..40 {
             let mut bought = false;
             for hi in 1..self.s.halls.len() {
@@ -336,6 +365,7 @@ impl Bot {
             for id in NODE_ORDER {
                 let s = &mut self.s;
                 if !s.nodes.truthy(id)
+                    && !banned(id)
                     && node_blocker(s, id).is_none()
                     && s.starlight >= node_cost(s, id)
                 {
@@ -344,6 +374,9 @@ impl Bot {
                     break;
                 }
             }
+        }
+        if !banned("zenith") && self.next_node_cost().is_none() {
+            while raise_zenith(&mut self.s) {}
         }
     }
 
@@ -358,6 +391,7 @@ impl Bot {
                 ms: Vec::new(),
                 en_cache: HashMap::new(),
                 vigil_seen: HashMap::new(),
+                bare_ever: self.bare_ever,
                 verbose: false,
             };
             start_vigil(&mut p.s, v.id);
@@ -389,6 +423,88 @@ impl Bot {
         );
     }
 
+    /// `ABLATE`: what each star, Axiom, Hall and Vigil reward is worth from here. A fresh Night is
+    /// played on a copy without it; printed is how many orders of magnitude dimmer the brightest
+    /// chord is than with everything, at 10 minutes and at an hour.
+    fn probe_ablation(&self) {
+        let play = |cut: &dyn Fn(&mut GameState)| {
+            let mut p = Bot {
+                s: deserialize(&serialize(&self.s)).expect("own save"),
+                t: 0.0,
+                ms: Vec::new(),
+                en_cache: HashMap::new(),
+                vigil_seen: HashMap::new(),
+                bare_ever: self.bare_ever,
+                verbose: false,
+            };
+            cut(&mut p.s);
+            p.s.vigil = None;
+            reset_night(&mut p.s);
+            Self::retune(&mut p.s, 2500.0);
+            let mut early = f64::NEG_INFINITY;
+            for step in 1..=360 {
+                advance_time(&mut p.s, 10.0, AdvanceOpts::default());
+                p.s.events.clear();
+                p.shop();
+                if step == 60 {
+                    early = p.s.brightest;
+                }
+            }
+            (early, p.s.brightest)
+        };
+        let (b10, b60) = play(&|_| {});
+        println!(
+            "ABLATE age {} halls {} lim {}: with everything 1e{} at 10 min, 1e{} at 1 h",
+            num(self.s.age),
+            self.s.halls.iter().filter(|h| h.owned).count(),
+            num(limit(&self.s)),
+            js_to_fixed(b10, 1),
+            js_to_fixed(b60, 1)
+        );
+        let row = |kind: &str, id: &str, r: (f64, f64)| {
+            println!(
+                "ABLATE   {kind} {id:<12} -{} -{}",
+                js_to_fixed(b10 - r.0, 1),
+                js_to_fixed(b60 - r.1, 1)
+            );
+        };
+        let nodes: Vec<String> = self.s.nodes.keys().map(str::to_string).collect();
+        for id in nodes.iter().filter(|id| self.s.nodes.truthy(id)) {
+            row(
+                "star",
+                id,
+                play(&|s| {
+                    s.nodes.remove(id);
+                }),
+            );
+        }
+        let axioms: Vec<String> = self.s.axioms.keys().map(str::to_string).collect();
+        for id in &axioms {
+            row(
+                "axiom",
+                id,
+                play(&|s| {
+                    s.axioms.remove(id);
+                }),
+            );
+        }
+        let vigils: Vec<String> = self.s.vigils_done.keys().map(str::to_string).collect();
+        for id in &vigils {
+            row(
+                "vigil",
+                id,
+                play(&|s| {
+                    s.vigils_done.remove(id);
+                }),
+            );
+        }
+        for h in 1..self.s.halls.len() {
+            if self.s.halls[h].owned {
+                row("hall", &num(h as f64), play(&|s| s.halls[h].owned = false));
+            }
+        }
+    }
+
     /// The Vigil to begin at the next Dawn: one whose next rank looks within reach, the surest
     /// first. A Vigil never tried is judged by the brightest chord of the Night; one tried before by
     /// what it reached then, plus however much brighter the machine has become since. Ranks after
@@ -410,13 +526,13 @@ impl Bot {
                 let reach = match self.vigil_seen.get(v.id) {
                     Some(&(best, at)) if relit => {
                         // Tried and still short: only worth another Night once things changed.
-                        if s.brightest_ever < at + 3.0 && best < goal {
+                        if self.bare_ever < at + 3.0 && best < goal {
                             return None;
                         }
-                        best + (s.brightest_ever - at)
+                        best + (self.bare_ever - at)
                     }
                     Some(_) => return None,
-                    None => s.brightest - 1.0,
+                    None => s.brightest - zenith_log(s) - 1.0,
                 };
                 (goal <= reach).then_some((v, reach - goal))
             })
@@ -429,7 +545,7 @@ impl Bot {
         let s = &self.s;
         NODE_ORDER
             .iter()
-            .filter(|id| !s.nodes.truthy(id) && node_blocker(s, id).is_none())
+            .filter(|id| !s.nodes.truthy(id) && !banned(id) && node_blocker(s, id).is_none())
             .map(|id| node_cost(s, id))
             .min_by(f64::total_cmp)
     }
@@ -445,15 +561,25 @@ impl Bot {
     /// The price of the next Hall or Axiom in the bot's order.
     fn next_ps_cost(&self) -> Option<f64> {
         let s = &self.s;
-        PS_ORDER.iter().find_map(|x| match *x {
-            Ps::Hall(h) => (!s.halls[h].owned).then(|| hall_cost(h)),
-            Ps::Axiom(id) => (!s.axioms.truthy(id)).then(|| axiom_cost(id)),
-        })
+        // An Age is not ended for a small purchase: those wait for the next large one.
+        let mut sum = 0.0;
+        for x in ps_order() {
+            let cost = match *x {
+                Ps::Hall(h) if !s.halls[h].owned => hall_cost(h),
+                Ps::Axiom(id) if !s.axioms.truthy(id) && !banned(id) => axiom_cost(id),
+                _ => continue,
+            };
+            sum += cost;
+            if cost >= 60.0 || s.precessions == 0.0 {
+                return Some(sum);
+            }
+        }
+        (sum > 0.0).then_some(sum)
     }
 
     fn spend_polestars(&mut self) {
         let s = &mut self.s;
-        for x in &PS_ORDER {
+        for x in ps_order() {
             match *x {
                 Ps::Hall(h) => {
                     if !s.halls[h].owned && !buy_hall(s, h) {
@@ -461,7 +587,7 @@ impl Bot {
                     }
                 }
                 Ps::Axiom(id) => {
-                    if !s.axioms.truthy(id) && !buy_axiom(s, id) {
+                    if !s.axioms.truthy(id) && !banned(id) && !buy_axiom(s, id) {
                         return;
                     }
                 }
@@ -629,16 +755,23 @@ fn main() {
         .ok()
         .map_or(0.0, |v| v.parse().expect("OPENING must be minutes"));
     let mut bot = Bot {
-        s: new_game(12345.0),
+        s: new_game(
+            std::env::var("SEED")
+                .ok()
+                .and_then(|x| x.parse().ok())
+                .unwrap_or(12345.0),
+        ),
         t: 0.0,
         ms: Vec::new(),
         en_cache: HashMap::new(),
         vigil_seen: HashMap::new(),
+        bare_ever: f64::NEG_INFINITY,
         verbose,
     };
     let mut last_status = 0.0;
     let status_every = if cadence.is_some() { 86400.0 } else { 3600.0 };
     let mut endgame_set = false;
+    let mut ablated_end = false;
     let mut session_left = match cadence {
         Some((_, m)) => jsmath::max(m, opening) * 60.0,
         None => f64::INFINITY,
@@ -660,6 +793,11 @@ fn main() {
             let mut hook = auto_buy;
             catch_up(&mut bot.s, gap, Some(&mut hook));
             bot.s.events.clear();
+            bot.note_bare();
+            // Back at the machine: look the tuning over, as a player does.
+            if bot.s.halls[0].spheres.iter().filter(|x| x.owned).count() > 1 && !endgame_set {
+                Bot::retune(&mut bot.s, 2500.0);
+            }
             bot.t += gap;
             session_no += 1;
             session_left = m * 60.0;
@@ -677,11 +815,19 @@ fn main() {
         }
         session_left -= dt;
         bot.s.events.clear();
+        bot.note_bare();
         if !endgame_set {
             bot.shop();
             bot.still_hand();
         }
         bot.milestones();
+        if !ablated_end
+            && bot.s.halls.iter().all(|h| h.owned)
+            && std::env::var("ABLATE").is_ok_and(|a| a.split(',').any(|x| x == "end"))
+        {
+            ablated_end = true;
+            bot.probe_ablation();
+        }
         if !endgame_set && bot.try_endgame() {
             endgame_set = true;
         }
@@ -714,7 +860,14 @@ fn main() {
                             }
                             None => {
                                 vigil.is_some()
-                                    || bot.next_node_cost().is_some_and(|c| s.starlight + g >= c)
+                                    || bot.next_node_cost().map_or_else(
+                                        || {
+                                            !banned("zenith")
+                                                && zenith_blocker(s).is_none()
+                                                && s.starlight + g >= zenith_cost(s)
+                                        },
+                                        |c| s.starlight + g >= c,
+                                    )
                             }
                         }
                 }
@@ -734,7 +887,7 @@ fn main() {
                     );
                 }
                 if let Some(left) = VIGILS.iter().find(|v| s.vigil.as_deref() == Some(v.id)) {
-                    let seen = (s.vigil_best, s.brightest_ever);
+                    let seen = (s.vigil_best, bot.bare_ever);
                     if bot.verbose {
                         println!(
                             "{} Vigil {} reached 1e{}, rank {}",
@@ -767,7 +920,7 @@ fn main() {
                 if let Some(left) = VIGILS.iter().find(|v| bot.s.vigil.as_deref() == Some(v.id)) {
                     // A Vigil cut short says nothing about what it can reach.
                     if bot.s.night_time >= 1800.0 && bot.s.vigil_best.is_finite() {
-                        let seen = (bot.s.vigil_best, bot.s.brightest_ever);
+                        let seen = (bot.s.vigil_best, bot.bare_ever);
                         bot.vigil_seen.insert(left.id, seen);
                     }
                 }
@@ -783,6 +936,10 @@ fn main() {
                 }
                 if std::env::var("VIGIL_PROBE").is_ok() {
                     bot.probe_vigils();
+                }
+                if std::env::var("ABLATE").is_ok_and(|a| a.split(',').any(|x| x == num(bot.s.age)))
+                {
+                    bot.probe_ablation();
                 }
                 precess(&mut bot.s);
                 bot.spend_polestars();

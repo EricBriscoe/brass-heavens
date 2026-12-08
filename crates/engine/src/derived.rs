@@ -69,7 +69,7 @@ pub fn tempo(s: &GameState) -> f64 {
         }
     }
     if s.vigils_done.truthy("still") {
-        t *= 1.5;
+        t *= econ().vigil_rewards.still;
     }
     t
 }
@@ -203,7 +203,7 @@ pub fn log_mass(s: &GameState, hall: usize, i: usize) -> f64 {
         }
     }
     if s.vigils_done.truthy("three") {
-        l += log2();
+        l += log10(econ().vigil_rewards.three);
     }
     if let Some(mm) = HALLS[hall].mass_mult {
         l += log10(mm);
@@ -236,7 +236,7 @@ pub fn strength(s: &GameState, key: &str, hall: Option<usize>) -> f64 {
         st *= 2.0;
     }
     if s.vigils_done.truthy("strangers") && PRIMES.contains(&def.a) && PRIMES.contains(&def.b) {
-        st *= 1.5;
+        st *= econ().vigil_rewards.strangers;
     }
     if let Some(h) = hall
         && let Some(b) = HALLS[h].strength_bonus
@@ -246,16 +246,31 @@ pub fn strength(s: &GameState, key: &str, hall: Option<usize>) -> f64 {
     st
 }
 
+/// log10 of what the Zenith multiplies every chord by. It is dark during a Vigil.
+pub fn zenith_log(s: &GameState) -> f64 {
+    if s.vigil.is_some() {
+        0.0
+    } else {
+        s.zenith * econ().zenith.log_gain
+    }
+}
+
 pub fn log_global(s: &GameState) -> f64 {
     let e = econ();
-    log10(
-        (1.0 + e.star_log_bonus * log10(1.0 + s.starlight_total))
-            * (1.0 + e.polestar_bonus * s.polestars_total),
-    )
+    zenith_log(s)
+        + log10(
+            (1.0 + e.star_log_bonus * log10(1.0 + s.starlight_total))
+                * (1.0 + e.polestar_bonus * s.polestars_total),
+        )
+}
+
+/// What a Hall's Grand Conjunction is multiplied by (the Hall of Jet's rule).
+pub fn gc_mult(hall: usize) -> Option<f64> {
+    HALLS[hall].jet_only.then(|| econ().jet_gc_mult)
 }
 
 pub fn log_g(s: &GameState, hall: usize) -> f64 {
-    log_global(s) + HALLS[hall].gc_mult.map_or(0.0, log10)
+    log_global(s) + gc_mult(hall).map_or(0.0, log10)
 }
 
 pub fn insight_mult(s: &GameState) -> f64 {
@@ -266,7 +281,7 @@ pub fn insight_mult(s: &GameState) -> f64 {
         }
     }
     if s.vigils_done.truthy("fog") {
-        m *= 2.0;
+        m *= econ().vigil_rewards.fog;
     }
     m
 }
@@ -330,7 +345,7 @@ pub fn comet_mult(s: &GameState) -> f64 {
     } else {
         econ().comet.mult
     }) * (if s.vigils_done.truthy("comet") {
-        2.0
+        econ().vigil_rewards.comet
     } else {
         1.0
     })

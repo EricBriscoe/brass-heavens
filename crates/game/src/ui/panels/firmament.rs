@@ -7,7 +7,9 @@ use brass_engine::content::firmament::{
     CONSTELLATIONS, ConstellationDef, NODES, NodeDef, POLE_MIN_NODES, node_by_id,
 };
 use brass_engine::decimal::js_number_to_string;
-use brass_engine::prestige::{cheapest_node, node_blocker, node_cost};
+use brass_engine::prestige::{
+    cheapest_node, node_blocker, node_cost, zenith_blocker, zenith_cost, zenith_growth,
+};
 use leptos::prelude::*;
 
 fn sx(n: &NodeDef) -> String {
@@ -223,6 +225,25 @@ pub fn Firmament() -> impl IntoView {
                     "Buy cheapest"
                 </button>
             </div>
+            <Show when=move || g.read(|s| zenith_blocker(s).is_none())>
+                <p class="small zenith">
+                    "The Zenith, level "
+                    <span class="num">{move || fmt(g.read(|s| s.zenith))}</span>
+                    ". Each level makes every chord ×2 brighter outside a Vigil, and costs ×"
+                    {move || js_number_to_string(g.read(zenith_growth))}
+                    " the last. It goes dark at Precession. "
+                    <button
+                        class:ready=move || g.read(|s| s.starlight >= zenith_cost(s))
+                        disabled=move || g.read(|s| s.starlight < zenith_cost(s))
+                        title="Raises the Zenith as many levels as you can afford"
+                        on:click=move |_| {
+                            while g.cmd(Command::RaiseZenith, Src::Player) {}
+                        }
+                    >
+                        {move || format!("Raise for {} ★", fmt(g.read(zenith_cost)))}
+                    </button>
+                </p>
+            </Show>
             {CONSTELLATIONS.iter().map(constellation).collect_view()}
             {detail}
         </div>

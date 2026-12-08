@@ -487,6 +487,15 @@ fn rust_engine_replays_the_typescript_scenarios() {
     econ.starlight.full_night_sec = 0.0;
     econ.polestar.full_age_sec = 0.0;
     econ.vigil_max_rank = 1.0;
+    econ.jet_gc_mult = 10.0;
+    econ.vigil_rewards = brass_engine::content::economy::VigilRewards {
+        three: 2.0,
+        still: 1.5,
+        long: 1.0,
+        fog: 2.0,
+        strangers: 1.5,
+        comet: 2.0,
+    };
     econ.hall_costs = vec![0.0, 3.0, 12.0, 40.0];
     econ.axiom_costs = brass_engine::content::economy::AxiomCosts {
         p11: 4.0,

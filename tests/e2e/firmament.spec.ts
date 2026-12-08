@@ -54,3 +54,30 @@ test('the Halls tab shows the Polestars an Age earns a day and what Precession p
   await expect(panel).toContainText('Hall of Glass');
   await expect(panel).toContainText('5 ✦');
 });
+
+// Once The Pole is lit, Starlight has one more use: the Zenith, a star raised level after level.
+test('the Zenith is raised as far as the Starlight goes, each level at twice the price', async ({ context }) => {
+  const page = await seeded(context, (s: any) => {
+    s.nodes['a.pole'] = true;
+    s.starlight = 7000;
+    s.starlightTotal = 7000;
+    s.settings.offline = false;
+  });
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'Firmament' }).click();
+  const panel = page.locator('.firmament-panel');
+  await expect(panel).toContainText('The Zenith, level 0. Each level makes every chord ×2 brighter outside a Vigil, and costs ×2 the last. It goes dark at Precession.');
+  // 2,000 then 4,000: two levels, 1,000 left.
+  await panel.getByRole('button', { name: /Raise for 2,?000 ★/ }).click();
+  await expect(panel).toContainText('The Zenith, level 2.');
+  await expect(panel).toContainText('you hold 1,000 ★');
+  await expect(panel.getByRole('button', { name: /Raise for 8,?000 ★/ })).toBeDisabled();
+});
+
+test('the Zenith stays hidden until The Pole is lit', async ({ context }) => {
+  const page = await seeded(context, (s: any) => { s.starlight = 7000; s.starlightTotal = 7000; });
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'Firmament' }).click();
+  await expect(page.locator('.firmament-panel')).toContainText('you hold');
+  await expect(page.locator('.firmament-panel')).not.toContainText('Zenith');
+});

@@ -18,7 +18,7 @@ test('the Vigils tab shows each Vigil’s rank and the goal of its next rank', a
   const vigil = (rule: string) => panel.getByRole('listitem').filter({ hasText: rule });
   const three = vigil('At most three spheres mounted.');
   await expect(three).toContainText('rank 2 of 5');
-  await expect(three).toContainText('Kept: All mass ×2. Next rank: a chord of');
+  await expect(three).toContainText('Kept: All mass ×5. Next rank: a chord of');
   await expect(three).toContainText('for Polestars +4%.');
   // Kept before ranks existed: rank 1.
   await expect(vigil('Tune by ear and eye.')).toContainText('rank 1 of 5');

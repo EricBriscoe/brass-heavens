@@ -27,7 +27,7 @@ pub fn dawn_rate(s: &GameState) -> f64 {
     let st = &econ().starlight;
     let l = s.brightest
         + if s.vigils_done.truthy("long") {
-            1.0
+            econ().vigil_rewards.long
         } else {
             0.0
         }
@@ -231,6 +231,36 @@ pub fn cheapest_node(s: &GameState) -> Option<&'static str> {
         .map(|n| n.id)
 }
 
+/// Starlight to raise the Zenith one more level.
+pub fn zenith_cost(s: &GameState) -> f64 {
+    (econ().zenith.base * pow(zenith_growth(s), s.zenith)).ceil()
+}
+
+/// What the Zenith's price is multiplied by each level.
+pub fn zenith_growth(s: &GameState) -> f64 {
+    let e = &econ().zenith;
+    if has_axiom(s, "cartography") {
+        e.cartography_growth
+    } else {
+        e.growth
+    }
+}
+
+pub fn zenith_blocker(s: &GameState) -> Option<String> {
+    (!s.nodes.truthy("a.pole")).then(|| "Needs The Pole".into())
+}
+
+pub fn raise_zenith(s: &mut GameState) -> bool {
+    let c = zenith_cost(s);
+    if zenith_blocker(s).is_some() || s.starlight < c {
+        return false;
+    }
+    s.starlight -= c;
+    s.zenith += 1.0;
+    invalidate(s);
+    true
+}
+
 pub fn buy_node(s: &mut GameState, id: &str) -> bool {
     if node_blocker(s, id).is_some() {
         return false;
@@ -303,6 +333,7 @@ pub fn precess(s: &mut GameState) -> bool {
     };
     s.starlight_age = 0.0;
     s.age_time = 0.0;
+    s.zenith = 0.0;
     let mut keep: Record<bool> = Record::new();
     for n in NODES {
         if n.c == Constellation::Automaton && s.nodes.truthy(n.id) {

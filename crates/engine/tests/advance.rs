@@ -8,7 +8,7 @@ use brass_engine::advance::{
 };
 use brass_engine::content::halls::HALLS;
 use brass_engine::decimal::Decimal;
-use brass_engine::derived::{limit, log_g, log_global, log_mass, strength};
+use brass_engine::derived::{gc_mult, limit, log_g, log_global, log_mass, strength};
 use brass_engine::jsmath::{log10, pow};
 use brass_engine::state::{GameEvent, new_game};
 use brass_engine::tuning::{ChordInput, OrreryInput, chord_value, compile_orrery};
@@ -169,7 +169,7 @@ fn syzygy_correction_matches_brute_force_over_three_halls() {
                 sum_gc += pow(10.0, comp[h].1.log_full);
                 for (k, &i) in comp[h].0.iter().enumerate() {
                     ps.push(comp[h].1.periods[k]);
-                    lm.push(log_mass(&s, h, i) + HALLS[h].gc_mult.map_or(0.0, log10));
+                    lm.push(log_mass(&s, h, i) + gc_mult(h).map_or(0.0, log10));
                 }
             }
             let st = |k: &str| strength(&s, k, None);

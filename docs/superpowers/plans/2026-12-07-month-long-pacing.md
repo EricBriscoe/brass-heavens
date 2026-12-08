@@ -163,8 +163,8 @@ Each Vigil can be kept again at a harder goal. Rank 1 is the old Vigil and rewar
 
 **The Zenith.** Opens with The Pole. Level n costs 2,000 × 2^n Starlight (×1.7 a level with Stellar Cartography); each level makes every chord ×2 brighter outside a Vigil; Precession resets it. Save key `zenith` (optional). Command `raiseZenith`.
 
-**Prices (Polestars) now:** Glass 5, Jet 660, Gold 1500; Duodecad 100, Eleventh Wheel 290, Sedecad 1000, Thirteenth Wheel 380; Memory of Light 20, Perpetual Motion 20, Sympathetic Strings 55, Stellar Cartography 65.
+**Prices (Polestars) now:** Glass 5, Jet 830, Gold 1500; Duodecad 100, Eleventh Wheel 240, Sedecad 750, Thirteenth Wheel 540; Memory of Light 20, Perpetual Motion 20, Sympathetic Strings 55, Stellar Cartography 65. Sedecad came down and the purchases after it went up so that no Age is much longer than its neighbours: the twice-a-day bot's Ages last 1.4, 3.7, 4.0, 5.3, 3.3, 4.0 and 4.0 days (Sedecad's was 6.0 and the one after it 1.0).
 
-**Measured (five seeds each):** 4×20 day 23.0; 2×10 day 27.1 (26.6 with the Jet change); 1×15 day 36.0.
+**Measured (five seeds each):** 4×20 day 22.3; 2×10 day 26.5; 1×15 day 35.0.
 
 The bot also plays better than it did for Stage 2 (it retunes at each session, does not end an Age for a small purchase, and buys the Axioms in a better order), which by itself took about four days off its game.

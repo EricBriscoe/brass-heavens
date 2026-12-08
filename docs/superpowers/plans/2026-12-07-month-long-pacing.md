@@ -220,3 +220,32 @@ Orders: Gold before Jet at the listed prices is 6 days slower; Jet before the 13
 **Measured (five seeds each):** 4×20 day 22.4 (17.6 to 28.3); 2×10 day 25.3 (23.1 to 28.4); 1×15 day 35.4 (34 to 37). The steeper rule makes luck and tuning count for more: whether the Halls align for a Syzygy in the last Ages moves the ending by days.
 
 **Bot.** It now leaves the machine tuned for its brightest chord when a session ends (`LEAVE_INCOME` restores the old habit) and times chords into comets. `scratchpad/audit.py` in the session that did this ran the table; the method is `BAN`, `ECON` and `SEED` as above.
+
+## Stage 5: the elements Stage 4 left flat (shipped)
+
+**Comets.** A comet's multiplier applied only inside its 3-second window, which the Age's brightest chord almost never hit. With the Comet-catcher, once a conjunction lands in a comet every chord takes the comet's multiplier for the rest of the Night (`flags.cometNight`, cleared at Dawn). Longer Tails also multiplies comets ×10; Brighter Comets makes the base 100 instead of 5.
+
+**Sympathetic Strings:** Insight ×1,000 in a Syzygy (×10 measured nothing).
+
+**The Zenith:** each level ×1.5 instead of ×2. Its "+16 days" was the bot: with the Zenith banned it had nothing to spend Starlight on and stopped taking Dawns. With the bot buying it and its effect switched off (`logGain` 0), it is worth 3.7 days.
+
+**Prices (Polestars):** Jet 100,000, Gold 650,000, Eleventh Wheel 900, Sedecad 4,000, Thirteenth Wheel 28,000.
+
+**Measured** (days later when left out; 2×10, six seeds, about ±0.6, unless a player is named):
+
+| Element | Days |
+|---|---|
+| Comet stars together | +8.1 |
+| Longer Tails and Brighter Comets | +6.2 |
+| Comet-catcher | +4.5 |
+| The Zenith's effect | +3.7 |
+| Sympathetic Strings | +3.2 |
+| Brighter Comets | +2.4 |
+| The Comet's reward | +1.1 |
+| Long Mainspring II and III, once-a-day player | +2.0 |
+| Perpetual Motion, player away four extra days in every three (`AWAY=3:96`) | +2.6 |
+| Perpetual Motion and Long Mainspring III, same player | +7.5 |
+| Head Starts | +1.2 (2×10), +0.7 (4×20) |
+| Auto-Dawn | not measurable: it acts only while the game is open, and the bot closes it |
+
+**Length (ten seeds each):** 4×20 day 22.6 (18.5 to 25.3); 2×10 day 25.5 (22.4 to 28.4); 1×15 day 37.1 (33 to 44).

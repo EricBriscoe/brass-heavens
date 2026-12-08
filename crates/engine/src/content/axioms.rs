@@ -36,7 +36,7 @@ pub const AXIOMS: &[AxiomDef] = &[
     AxiomDef {
         id: "sympathy",
         name: "Sympathetic Strings",
-        desc: "Insight ×10 for resonances sounding in a Syzygy.",
+        desc: "Insight ×1,000 for resonances sounding in a Syzygy.",
     },
     AxiomDef {
         id: "perpetual",

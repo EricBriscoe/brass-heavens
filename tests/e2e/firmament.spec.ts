@@ -66,7 +66,7 @@ test('the Zenith is raised as far as the Starlight goes, each level at four time
   await page.goto('/');
   await page.getByRole('tab', { name: 'Firmament' }).click();
   const panel = page.locator('.firmament-panel');
-  await expect(panel).toContainText('The Zenith, level 0. Each level makes every chord ×2 brighter outside a Vigil, and costs ×4 the last. It goes dark at Precession.');
+  await expect(panel).toContainText('The Zenith, level 0. Each level makes every chord ×1.5 brighter outside a Vigil, and costs ×4 the last. It goes dark at Precession.');
   // 2,000 then 8,000: two levels, 1,000 left.
   await panel.getByRole('button', { name: /Raise for 2,?000 ★/ }).click();
   await expect(panel).toContainText('The Zenith, level 2.');

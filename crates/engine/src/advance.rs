@@ -6,7 +6,8 @@ use crate::comets::{comet_interval, normalize_comets};
 use crate::content::economy::econ;
 use crate::decimal::Decimal;
 use crate::derived::{
-    comet_mult, comet_window_sec, comets_on, has_axiom, insight_mult, limit, offline_cap_sec, tempo,
+    comet_mult, comet_window_sec, comets_on, has, has_axiom, insight_mult, limit, offline_cap_sec,
+    tempo,
 };
 use crate::jsmath::{self, log10, pow};
 use crate::live::{exact_syzygy_counts, live};
@@ -330,6 +331,14 @@ pub fn advance_time_with_report(
             if s.comet_hit {
                 rep.comets_caught += 1.0;
                 s.stats.comets += 1.0;
+            }
+            if s.comet_hit
+                && econ().comet.lingers
+                && has(s, "a.comet")
+                && !s.flags.truthy("cometNight")
+            {
+                s.flags.set("cometNight");
+                invalidate(s);
             }
             let caught = s.comet_hit;
             push_event(s, GameEvent::Comet { caught });

@@ -203,8 +203,8 @@ fn the_zenith_is_raised_with_starlight_and_makes_every_chord_brighter_outside_a_
         (1.0, 998_000.0, 8000.0)
     );
     assert!(raise_zenith(&mut s));
-    // Each level: every chord x2.
-    assert!((log_global(&s) - dark - 2.0 * 2f64.log10()).abs() < 1e-9);
+    // Each level: every chord x1.5.
+    assert!((log_global(&s) - dark - 2.0 * 1.5f64.log10()).abs() < 1e-9);
     // It is dark during a Vigil.
     s.vigil = Some("three".into());
     assert_eq!(log_global(&s), dark);
@@ -252,6 +252,36 @@ fn deep_trains_the_long_count_and_the_late_halls_have_effects_that_count() {
     // The Long Count: the Zenith costs a quarter as much.
     s.vigils_done.set("long");
     assert_eq!(zenith_cost(&s), 500.0);
+}
+
+#[test]
+fn with_the_comet_catcher_a_caught_comet_lights_the_rest_of_the_night() {
+    use brass_engine::advance::{AdvanceOpts, advance_time};
+    use brass_engine::derived::{comet_mult, log_global};
+    use brass_engine::prestige::reset_night;
+    let catch = |catcher: bool| {
+        let mut s = new_game(1.0);
+        s.nodes.set("e.comet");
+        if catcher {
+            s.nodes.set("a.comet");
+        }
+        // A comet window that has just closed on a caught comet.
+        s.comet_at = s.clock;
+        s.comet_hit = true;
+        advance_time(&mut s, 10.0, AdvanceOpts::default());
+        s
+    };
+    assert!(!catch(false).flags.truthy("cometNight"));
+    let mut s = catch(true);
+    assert!(s.flags.truthy("cometNight"));
+    let lit = log_global(&s);
+    // Longer Tails and Brighter Comets raise what it is worth: 5, then x10, then 100 for the 5.
+    assert!((lit - comet_mult(&s).log10()).abs() < 1e-12 && comet_mult(&s) == 5.0);
+    s.nodes.set("e.tails");
+    s.nodes.set("e.bright");
+    assert_eq!(comet_mult(&s), 1000.0);
+    reset_night(&mut s);
+    assert_eq!(log_global(&s), 0.0);
 }
 
 #[test]
@@ -415,9 +445,9 @@ fn precession_halls_and_axioms_cost_polestars() {
     assert!(buy_hall(&mut s, 1));
     assert!(s.halls[1].owned);
     assert_eq!(s.polestars, 0.0);
-    s.polestars = 599.0;
+    s.polestars = 899.0;
     assert!(!buy_axiom(&mut s, "p11"));
-    s.polestars = 600.0;
+    s.polestars = 900.0;
     assert!(buy_axiom(&mut s, "p11"));
     assert!(s.axioms.truthy("p11"));
 }

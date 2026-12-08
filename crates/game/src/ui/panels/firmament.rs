@@ -229,7 +229,7 @@ pub fn Firmament() -> impl IntoView {
                 <p class="small zenith">
                     "The Zenith, level "
                     <span class="num">{move || fmt(g.read(|s| s.zenith))}</span>
-                    ". Each level makes every chord ×2 brighter outside a Vigil, and costs ×"
+                    ". Each level makes every chord ×1.5 brighter outside a Vigil, and costs ×"
                     {move || js_number_to_string(g.read(zenith_growth))}
                     " the last. It goes dark at Precession. "
                     <button

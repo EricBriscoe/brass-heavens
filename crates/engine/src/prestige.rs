@@ -217,6 +217,15 @@ pub fn node_blocker(s: &GameState, id: &str) -> Option<String> {
     None
 }
 
+/// The cheapest star that can be lit now (the first in table order among equals), if any.
+pub fn cheapest_node(s: &GameState) -> Option<&'static str> {
+    NODES
+        .iter()
+        .filter(|n| node_blocker(s, n.id).is_none() && node_cost(s, n.id) <= s.starlight)
+        .min_by(|a, b| node_cost(s, a.id).total_cmp(&node_cost(s, b.id)))
+        .map(|n| n.id)
+}
+
 pub fn buy_node(s: &mut GameState, id: &str) -> bool {
     if node_blocker(s, id).is_some() {
         return false;

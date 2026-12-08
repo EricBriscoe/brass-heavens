@@ -24,3 +24,15 @@ test('a star shows its name, cost and offer on hover, and on focus', async ({ co
   await expect(tip).toHaveCount(1);
   await expect(tip).not.toContainText('Third Wheel');
 });
+
+test('Buy cheapest lights every star the Starlight affords, cheapest first', async ({ context }) => {
+  const page = await seeded(context, (s: any) => { s.starlight = 5; s.starlightTotal = 5; });
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'Firmament' }).click();
+  const buy = page.getByRole('button', { name: 'Buy cheapest' });
+  await buy.click();
+  // Third Wheel (1), Fifth Wheel (2) and the first spring (2).
+  for (const name of ['Third Wheel', 'Fifth Wheel']) await expect(page.getByRole('button', { name: `${name}: lit` })).toBeVisible();
+  await expect(page.locator('.firmament-panel')).toContainText('3 lit; you hold 0 ★');
+  await expect(buy).toBeDisabled();
+});

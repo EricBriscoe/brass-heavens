@@ -1,11 +1,13 @@
 //! A sphere's period on the Workbench. ◀ and ▶ (or the arrow keys) step through the periods that
 //! can be cut; the number opens the whole list, where each period shows what it would ring with the
 //! rest of the draft. A period, and a step button, is green if it would raise the draft's income
-//! and red if it would lower it; listed periods also carry ▲ or ▼, and the steps a tooltip.
+//! and red if it would lower it; listed periods also carry ▲ or ▼, and the steps a tooltip. A period
+//! the draft could not be engaged with is greyed, but can still be chosen.
 //! Every change rings the new chord.
 
 use crate::format::income_change;
 use crate::game::{Src, Store};
+use brass_engine::actions::period_allowed;
 use brass_engine::commands::Command;
 use brass_engine::content::spheres::SPHERES;
 use brass_engine::decimal::js_number_to_string as js;
@@ -29,6 +31,8 @@ struct Choice {
     /// Whether this period would raise (Greater) or lower (Less) the draft's income; None in the
     /// Fog, for the draft's own period, or for a sphere not mounted in the draft.
     change: Option<Ordering>,
+    /// False when the draft could not be engaged with this period (shared, or barred by the Vigil).
+    allowed: bool,
 }
 
 impl Choice {
@@ -38,7 +42,7 @@ impl Choice {
         if self.now {
             out.push_str(", now");
         }
-        out.push_str(change_words(self.change));
+        out.push_str(change_words(self.change, self.allowed));
         for (key, j, new) in self.rings.iter().flatten() {
             out.push_str(&format!(", rings {key} with {}", SPHERES[*j].name));
             if *new {
@@ -58,9 +62,10 @@ fn changes(s: &GameState, h: usize, i: usize, ps: &[f64]) -> Vec<Option<Ordering
         .collect()
 }
 
-/// ", more income" or ", less income" for a screen reader.
-fn change_words(c: Option<Ordering>) -> &'static str {
+/// ", more income", ", less income" or ", cannot be engaged" for a screen reader.
+fn change_words(c: Option<Ordering>, allowed: bool) -> &'static str {
     match c {
+        _ if !allowed => ", cannot be engaged",
         Some(Ordering::Greater) => ", more income",
         Some(Ordering::Less) => ", less income",
         _ => "",
@@ -68,8 +73,9 @@ fn change_words(c: Option<Ordering>) -> &'static str {
 }
 
 /// A step button's tooltip, so the colour is not the only sign.
-fn change_title(c: Option<Ordering>) -> Option<&'static str> {
+fn change_title(c: Option<Ordering>, allowed: bool) -> Option<&'static str> {
     match c {
+        _ if !allowed => Some("Cannot be engaged"),
         Some(Ordering::Greater) => Some("More income"),
         Some(Ordering::Less) => Some("Less income"),
         _ => None,
@@ -102,20 +108,24 @@ pub fn PeriodPicker(
     let longer = move || periods.with(|ps| ps.iter().find(|&&p| p > draft_p.get()).copied());
     // What one step would do to the draft's income (nothing shown in the Fog). Worked out again
     // only when the draft's income might have changed, not on every tick.
+    // A step to a period the draft could not be engaged with is greyed (but still allowed, as a
+    // swap of two spheres' periods passes through one).
     let steps = Memo::new(move |_| {
         let (h, _, fog) = income_key.get();
         let (a, b) = (shorter(), longer());
+        let ok = |p: Option<f64>| p.is_none_or(|p| g.peek(|s| period_allowed(s, h, i, p)));
+        let allowed = (ok(a), ok(b));
         if fog {
-            return (None, None);
+            return ((None, allowed.0), (None, allowed.1));
         }
         let ps: Vec<f64> = [a, b].into_iter().flatten().collect();
         let mut cs = g.peek(|s| changes(s, h, i, &ps)).into_iter();
-        let a = a.and_then(|_| cs.next().flatten());
-        let b = b.and_then(|_| cs.next().flatten());
-        (a, b)
+        let ca = a.and_then(|_| cs.next().flatten()).filter(|_| allowed.0);
+        let cb = b.and_then(|_| cs.next().flatten()).filter(|_| allowed.1);
+        ((ca, allowed.0), (cb, allowed.1))
     });
-    let shorter_change = Memo::new(move |_| steps.get().0);
-    let longer_change = Memo::new(move |_| steps.get().1);
+    let shorter_step = Memo::new(move |_| steps.get().0);
+    let longer_step = Memo::new(move |_| steps.get().1);
 
     let open = RwSignal::new(false);
     let active = RwSignal::new(0usize);
@@ -152,16 +162,20 @@ pub fn PeriodPicker(
             let fog = s.vigil.as_deref() == Some("fog");
             ps.iter()
                 .zip(cs.into_iter().chain(std::iter::repeat(None)))
-                .map(|(&p, change)| Choice {
-                    p,
-                    now: now == Some(p),
-                    change,
-                    rings: (!fog).then(|| {
-                        period_rings(s, h, i, p)
-                            .into_iter()
-                            .map(|r| (r.key, r.with, r.new))
-                            .collect()
-                    }),
+                .map(|(&p, change)| {
+                    let allowed = period_allowed(s, h, i, p);
+                    Choice {
+                        p,
+                        now: now == Some(p),
+                        change: change.filter(|_| allowed),
+                        allowed,
+                        rings: (!fog).then(|| {
+                            period_rings(s, h, i, p)
+                                .into_iter()
+                                .map(|r| (r.key, r.with, r.new))
+                                .collect()
+                        }),
+                    }
                 })
                 .collect::<Vec<_>>()
         })
@@ -328,10 +342,17 @@ pub fn PeriodPicker(
         >
             <button
                 class="step"
-                aria-label=move || format!("Shorter{}", change_words(shorter_change.get()))
-                title=move || change_title(shorter_change.get())
-                class:better=move || shorter_change.get() == Some(Ordering::Greater)
-                class:worse=move || shorter_change.get() == Some(Ordering::Less)
+                aria-label=move || {
+                    let (c, ok) = shorter_step.get();
+                    format!("Shorter{}", change_words(c, ok))
+                }
+                title=move || {
+                    let (c, ok) = shorter_step.get();
+                    change_title(c, ok)
+                }
+                class:better=move || shorter_step.get().0 == Some(Ordering::Greater)
+                class:worse=move || shorter_step.get().0 == Some(Ordering::Less)
+                class:invalid=move || !shorter_step.get().1
                 disabled=move || shorter().is_none()
                 on:click=move |_| {
                     if let Some(p) = shorter() {
@@ -359,10 +380,17 @@ pub fn PeriodPicker(
             </button>
             <button
                 class="step"
-                aria-label=move || format!("Longer{}", change_words(longer_change.get()))
-                title=move || change_title(longer_change.get())
-                class:better=move || longer_change.get() == Some(Ordering::Greater)
-                class:worse=move || longer_change.get() == Some(Ordering::Less)
+                aria-label=move || {
+                    let (c, ok) = longer_step.get();
+                    format!("Longer{}", change_words(c, ok))
+                }
+                title=move || {
+                    let (c, ok) = longer_step.get();
+                    change_title(c, ok)
+                }
+                class:better=move || longer_step.get().0 == Some(Ordering::Greater)
+                class:worse=move || longer_step.get().0 == Some(Ordering::Less)
+                class:invalid=move || !longer_step.get().1
                 disabled=move || longer().is_none()
                 on:click=move |_| {
                     if let Some(p) = longer() {
@@ -390,7 +418,7 @@ pub fn PeriodPicker(
                             .enumerate()
                             .map(|(k, c)| {
                                 let (p, label, now) = (c.p, c.label(), c.now);
-                                let change = c.change;
+                                let (change, allowed) = (c.change, c.allowed);
                                 view! {
                                     <li
                                         role="option"
@@ -402,6 +430,7 @@ pub fn PeriodPicker(
                                         class:active=move || active.get() == k
                                         class:better=change == Some(Ordering::Greater)
                                         class:worse=change == Some(Ordering::Less)
+                                        class:invalid=!allowed
                                         on:mousemove=move |_| {
                                             if active.get_untracked() != k {
                                                 active.set(k);

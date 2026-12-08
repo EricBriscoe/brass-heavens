@@ -23,6 +23,9 @@ pub const PLAYER_EVENTS: f64 = 200_000.0;
 pub const PLAYER_SNAP_BYTES: f64 = 40.0 * 1024.0 * 1024.0;
 /// Players the overview lists.
 pub const OVERVIEW_PLAYERS: f64 = 500.0;
+/// Host prefix of the preview version CI smoke-tests (`wrangler versions upload --preview-alias ci`).
+const PREVIEW_HOST_PREFIX: &str = "ci-";
+
 /// Statements per `DB.batch` when ingesting.
 pub const BATCH: usize = 400;
 
@@ -233,6 +236,14 @@ async fn route<H: Host>(host: &H, pathname: &str) -> Result<Outcome<H::Text>, H:
             Ok(batch) => batch,
             Err(e) => return Ok(error(400, e)),
         };
+        // The deploy's smoke test plays the new version at its "ci-" preview address before it goes
+        // live; its play is answered but not kept, so it never shows up as a player.
+        if host
+            .header("host")?
+            .is_some_and(|h| h.starts_with(PREVIEW_HOST_PREFIX))
+        {
+            return Ok(text(200, "{\"ok\":true,\"stored\":0}".into()));
+        }
         let ip = host
             .header("cf-connecting-ip")?
             .unwrap_or_else(|| "local".into());
@@ -770,6 +781,24 @@ mod tests {
                 ]),
             ]
         );
+    }
+
+    #[test]
+    fn ingest_at_the_ci_preview_address_keeps_nothing() {
+        let body = json!({ "v": 1, "player": "p1", "session": "s1", "build": "b", "name": "Sam", "device": { "w": 390 }, "recs": [{ "i": "s1.1", "k": "act", "at": 5.5, "gt": 1, "d": { "c": "crank" } }] }).to_string();
+        let m = Mock::new("POST")
+            .header("host", "ci-brass-heavens-dev.example.workers.dev")
+            .body(&body);
+        assert_eq!(
+            run(&m, "/api/ingest"),
+            (200, r#"{"ok":true,"stored":0}"#.into())
+        );
+        assert_eq!(m.calls(), []);
+        // A bad batch is still refused there, as anywhere.
+        let m = Mock::new("POST")
+            .header("host", "ci-brass-heavens-dev.example.workers.dev")
+            .body("{}");
+        assert_eq!(run(&m, "/api/ingest").0, 400);
     }
 
     #[test]

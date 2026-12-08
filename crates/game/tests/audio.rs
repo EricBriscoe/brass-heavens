@@ -49,12 +49,14 @@ fn spheres_chime_on_their_beats_and_a_chord_shares_one_loudness() {
     let s = schedule(&all, &cycles, 5.0, 6.0, 1.0 / 60.0, 1.0);
     assert!(s.drones.is_empty());
     // Beat 6: both spheres, a chord, plus the Grand Conjunction.
-    let gains: Vec<f64> = s.bells.iter().map(|b| b.gain).collect();
+    let gains: Vec<f64> = s.bells.iter().map(|b| b.strike.gain).collect();
     let each = 0.2 / 2f64.sqrt();
     assert_eq!(gains, [each, each, 0.2]);
-    assert_eq!(s.bells[2].f, 110.0);
-    assert_eq!(s.bells[2].decay, 3.0);
-    assert!(s.bells.iter().all(|b| (b.at - 0.04).abs() < 1e-12));
+    let keys: Vec<&str> = s.bells.iter().map(|b| b.key.as_str()).collect();
+    assert_eq!(keys, ["0:0", "0:1", "gc:0"]);
+    assert_eq!(s.bells[2].strike.f, 110.0);
+    assert_eq!(s.bells[2].strike.decay, 3.0);
+    assert!(s.bells.iter().all(|b| (b.strike.at - 0.04).abs() < 1e-12));
 }
 
 #[test]
@@ -65,19 +67,38 @@ fn fast_spheres_drone_instead_of_chiming() {
     assert_eq!(s.drones[0].0, "0:0");
     assert!((s.drones[0].2 - 0.05).abs() < 1e-12);
     assert!(
-        s.bells.iter().all(|b| b.f == pitch_for(4.0, 4.0)),
+        s.bells.iter().all(|b| b.strike.f == pitch_for(4.0, 4.0)),
         "the drone does not also chime"
     );
     assert_eq!(s.bells.len(), 1);
     // Spread across the frame, at most 0.1 s.
-    assert!((s.bells[0].at - (0.04 + 0.75 * 0.1)).abs() < 1e-12);
+    assert!((s.bells[0].strike.at - (0.04 + 0.75 * 0.1)).abs() < 1e-12);
 }
 
 #[test]
-fn a_long_jump_rings_nothing() {
+fn a_stall_rings_nothing() {
     let all = [v("0:0", 2.0)];
     assert!(schedule(&all, &[], 0.0, 49.0, 1.0, 1.0).bells.is_empty());
     assert!(schedule(&all, &[], 0.0, 0.0, 1.0, 1.0).bells.is_empty());
+}
+
+#[test]
+fn a_brief_hitch_at_a_fast_tempo_still_rings() {
+    // 60 beats in 60 ms at 1000 beats/s: a slow frame, not a stall.
+    let all = [v("0:0", 150.0), v("0:1", 200.0)];
+    let s = schedule(&all, &[], 100.0, 160.0, 0.06, 1000.0);
+    let keys: Vec<&str> = s.bells.iter().map(|b| b.key.as_str()).collect();
+    assert_eq!(keys, ["0:0"]);
+}
+
+#[test]
+fn fast_chimes_ring_for_a_few_of_their_intervals() {
+    // 5 chimes a second: a chime lasts at most four intervals (0.8 s), not the full 1.6 s.
+    let all = [v("0:0", 20.0), v("0:1", 400.0)];
+    let s = schedule(&all, &[], 399.0, 400.0, 0.01, 100.0);
+    let decay = |k: &str| s.bells.iter().find(|b| b.key == k).unwrap().strike.decay;
+    assert!((decay("0:0") - 0.8).abs() < 1e-12);
+    assert_eq!(decay("0:1"), 1.6);
 }
 
 #[test]

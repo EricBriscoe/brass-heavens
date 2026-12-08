@@ -4,8 +4,14 @@
 
 use std::collections::HashMap;
 
-const MAX_VOICES: u32 = 12;
+/// Bells that may ring at once. Each sphere (and each Hall's Grand Conjunction) has one voice, so
+/// this only bites with many spheres; past it, a new bell takes over the oldest rather than being lost.
+const MAX_VOICES: usize = 32;
 const DRONE_RATE: f64 = 8.0;
+/// A chime rings for at most this many of its own intervals, so fast spheres don't blur.
+const RING_CHIMES: f64 = 4.0;
+/// Frames longer than this are a stall or a catch-up, not music: they ring nothing.
+const STALL_SEC: f64 = 0.5;
 /// A3: low enough to be warm, high enough for laptop and phone speakers.
 const BASE_HZ: f64 = 220.0;
 const TOP_HZ: f64 = BASE_HZ * 8.0;
@@ -57,11 +63,19 @@ pub struct Strike {
     pub decay: f64,
 }
 
+/// A chime of one voice: a sphere's key, or "gc:<i>" for the i-th Hall's Grand Conjunction. A voice
+/// struck again damps its previous note, as a real bell would be.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Bell {
+    pub key: String,
+    pub strike: Strike,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Plan {
     /// Spheres too fast to chime: (key, pitch, loudness).
     pub drones: Vec<(String, f64, f64)>,
-    pub bells: Vec<Strike>,
+    pub bells: Vec<Bell>,
 }
 
 /// Seconds between the notes of a Listen arpeggio.
@@ -127,7 +141,7 @@ pub fn schedule(all: &[Voice], cycles: &[Cycle], b0: f64, b1: f64, dt: f64, temp
         ));
     }
     let beats = b1 - b0;
-    if beats <= 0.0 || beats > 48.0 {
+    if beats <= 0.0 || dt > STALL_SEC {
         return plan;
     }
     let mut b = b0 + 1.0;
@@ -137,20 +151,26 @@ pub fn schedule(all: &[Voice], cycles: &[Cycle], b0: f64, b1: f64, dt: f64, temp
         // Chimes that sound together share the loudness of one, so a full chord is a chord, not a crash.
         let each = 0.2 / (ring.len().max(1) as f64).sqrt();
         for x in &ring {
-            plan.bells.push(Strike {
-                f: pitch_for(x.p, slowest),
-                at,
-                gain: each,
-                decay: 1.6,
+            plan.bells.push(Bell {
+                key: x.key.clone(),
+                strike: Strike {
+                    f: pitch_for(x.p, slowest),
+                    at,
+                    gain: each,
+                    decay: (RING_CHIMES * x.p / tempo).min(1.6),
+                },
             });
         }
-        for c in cycles {
+        for (i, c) in cycles.iter().enumerate() {
             if c.full_l.is_finite() && b % c.full_l == 0.0 && c.n > 1 && ring.len() > 1 {
-                plan.bells.push(Strike {
-                    f: gc_pitch(slowest),
-                    at,
-                    gain: 0.2,
-                    decay: 3.0,
+                plan.bells.push(Bell {
+                    key: format!("gc:{i}"),
+                    strike: Strike {
+                        f: gc_pitch(slowest),
+                        at,
+                        gain: 0.2,
+                        decay: 3.0,
+                    },
                 });
             }
         }
@@ -184,10 +204,30 @@ struct Graph {
     bus: web_sys::GainNode,
 }
 
+/// A bell note still sounding: its own damper (so it can be cut short without touching its
+/// envelope), its oscillators, when it started, and when it ends by itself.
+struct Ringing {
+    damper: web_sys::GainNode,
+    notes: Vec<web_sys::OscillatorNode>,
+    from: f64,
+    until: f64,
+}
+
+impl Ringing {
+    /// Fades the note out quickly from `when` (a few ms, so no click).
+    fn damp(self, when: f64) {
+        let _ = self.damper.gain().set_target_at_time(0.0, when, 0.01);
+        for o in self.notes {
+            let _ = o.stop_with_when(when + 0.08);
+        }
+    }
+}
+
 /// Web Audio playback. Silent until [`Music::enable`] runs from a user gesture.
 pub struct Music {
     g: Option<Graph>,
-    voices: std::rc::Rc<std::cell::Cell<u32>>,
+    /// Bell notes by voice (see [`Bell`]).
+    ringing: HashMap<String, Ringing>,
     drones: HashMap<String, (web_sys::OscillatorNode, web_sys::GainNode)>,
     /// The latest audition: its own bus and its notes. The next audition fades that bus out.
     auditioning: Option<(web_sys::GainNode, Vec<web_sys::OscillatorNode>)>,
@@ -201,7 +241,7 @@ impl Default for Music {
     fn default() -> Self {
         Music {
             g: None,
-            voices: Default::default(),
+            ringing: HashMap::new(),
             drones: HashMap::new(),
             auditioning: None,
             volume: 0.6,
@@ -261,7 +301,7 @@ impl Music {
             self.g = None;
             self.drones.clear();
             self.auditioning = None;
-            self.voices = Default::default();
+            self.ringing.clear();
         }
         if self.g.is_none() {
             self.g = Self::build().ok();
@@ -333,21 +373,40 @@ impl Music {
         nodes
     }
 
-    fn bell(&self, s: Strike, now: f64) {
+    /// Rings a bell, damping its voice's previous note; at the voice limit, the oldest note makes way.
+    fn bell(&mut self, b: Bell, now: f64) {
         let Some(g) = &self.g else { return };
-        if self.voices.get() >= MAX_VOICES {
-            return;
+        let when = now + b.strike.at;
+        self.ringing.retain(|_, r| r.until > now);
+        if let Some(prev) = self.ringing.remove(&b.key) {
+            prev.damp(when);
+        } else if self.ringing.len() >= MAX_VOICES {
+            let oldest = (self.ringing.iter())
+                .min_by(|x, y| x.1.from.total_cmp(&y.1.from))
+                .map(|(k, _)| k.clone());
+            if let Some(r) = oldest.and_then(|k| self.ringing.remove(&k)) {
+                r.damp(when);
+            }
         }
-        let nodes = Self::ring(g, &g.bus, s, now);
-        let Some(fundamental) = nodes.first() else {
+        let Ok(damper) = g.ctx.create_gain() else {
             return;
         };
-        self.voices.set(self.voices.get() + 1);
-        let voices = self.voices.clone();
-        let done = wasm_bindgen::closure::Closure::once_into_js(move || {
-            voices.set(voices.get().saturating_sub(1))
-        });
-        fundamental.set_onended(Some(wasm_bindgen::JsCast::unchecked_ref(&done)));
+        if damper.connect_with_audio_node(&g.bus).is_err() {
+            return;
+        }
+        let notes = Self::ring(g, &damper, b.strike, now);
+        if notes.is_empty() {
+            return;
+        }
+        self.ringing.insert(
+            b.key,
+            Ringing {
+                damper,
+                notes,
+                from: when,
+                until: when + b.strike.decay + 0.05,
+            },
+        );
     }
 
     /// Plays a draft being tried (see [`audition_strikes`]) beside the music, not in place of it:
@@ -435,8 +494,8 @@ impl Music {
                 let _ = osc.stop_with_when(now + 1.5);
             }
         }
-        for s in plan.bells {
-            self.bell(s, now);
+        for b in plan.bells {
+            self.bell(b, now);
         }
     }
 }

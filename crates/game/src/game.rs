@@ -23,7 +23,7 @@ use brass_engine::derived::{has, period, tempo};
 use brass_engine::harmonist::{Goal, build_search_input, tuning_signature};
 use brass_engine::jsmath::{to_int32, to_uint32};
 use brass_engine::live::live;
-use brass_engine::prestige::{can_dawn, dawn_gain};
+use brass_engine::prestige::{can_dawn, dawn_gain, night_share};
 use brass_engine::save::{deserialize, export_string, import_string, serialize};
 use brass_engine::state::{GameEvent, GameState, new_game};
 use leptos::prelude::*;
@@ -913,8 +913,10 @@ impl Store {
                 g.record_command(&Command::Engage, Src::Auto);
             }
             let s = &g.s;
+            // A Night shorter than its full length pays less than its share: wait it out.
             let dawn = auto_dawn_allowed(s)
                 && can_dawn(s)
+                && night_share(s) >= 1.0
                 && dawn_gain(s) >= s.auto.dawn_min_starlight.max(1.0);
             let mut harmonize = None;
             if has(s, "a.harm3")

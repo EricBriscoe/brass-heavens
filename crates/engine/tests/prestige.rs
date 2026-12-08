@@ -7,8 +7,8 @@ use brass_engine::content::firmament::NODES;
 use brass_engine::decimal::Decimal;
 use brass_engine::milestones::after_segment;
 use brass_engine::prestige::{
-    buy_axiom, buy_hall, buy_node, can_dawn, can_precess, cheapest_node, dawn, dawn_gain,
-    great_chord_coverage, node_cost, polestar_gain, precess, start_vigil,
+    age_share, buy_axiom, buy_hall, buy_node, can_dawn, can_precess, cheapest_node, dawn,
+    dawn_gain, great_chord_coverage, node_cost, polestar_gain, polestar_rate, precess, start_vigil,
 };
 use brass_engine::state::{GameEvent, Record, ResState, new_game};
 use common::{Tuned, tuned, tuned_in};
@@ -31,8 +31,9 @@ fn dawn_starlight_formula_floor_3_x_bc_over_1e7_pow_0_1() {
 }
 
 #[test]
-fn a_night_shorter_than_fifteen_minutes_pays_its_share_of_starlight() {
-    // The share is (length / 15 min)^2, so a Night of a few minutes pays almost nothing.
+fn a_night_pays_starlight_for_its_length_and_less_than_its_share_under_fifteen_minutes() {
+    // The brightest chord sets a rate per 15 minutes. A shorter Night pays (length / 15 min)^2 of
+    // it, so a Night of a few minutes pays almost nothing; a longer one pays for all of its time.
     let mut s = new_game(1.0);
     s.brightest = 27.0; // worth 300
     s.night_time = 0.0;
@@ -43,8 +44,10 @@ fn a_night_shorter_than_fifteen_minutes_pays_its_share_of_starlight() {
     assert_eq!(dawn_gain(&s), 75.0);
     s.night_time = 900.0;
     assert_eq!(dawn_gain(&s), 300.0);
+    s.night_time = 1800.0;
+    assert_eq!(dawn_gain(&s), 600.0);
     s.night_time = 4.0 * 3600.0;
-    assert_eq!(dawn_gain(&s), 300.0);
+    assert_eq!(dawn_gain(&s), 4800.0);
 }
 
 #[test]
@@ -184,6 +187,7 @@ fn vigils_grants_the_reward_once_when_the_goal_is_reached() {
 #[test]
 fn precession_polestars_come_from_the_brightest_chord_of_the_age() {
     let mut s = new_game(1.0);
+    s.age_time = 86400.0;
     s.brightest_age = 40.0;
     assert_eq!(polestar_gain(&s), 8.0);
     s.brightest_age = 20.0;
@@ -191,8 +195,42 @@ fn precession_polestars_come_from_the_brightest_chord_of_the_age() {
 }
 
 #[test]
+fn an_age_pays_polestars_for_each_day_it_lasts() {
+    // ((40 - 24) / 4)^1.5 = 8 Polestars a day.
+    let mut s = new_game(1.0);
+    s.brightest_age = 40.0;
+    assert_eq!(polestar_rate(&s), 8.0);
+    assert_eq!(polestar_gain(&s), 0.0);
+    s.age_time = 6.0 * 3600.0;
+    assert_eq!((age_share(&s), polestar_gain(&s)), (0.25, 2.0));
+    s.age_time = 3.5 * 86400.0;
+    assert_eq!(polestar_gain(&s), 28.0);
+    // An Age too short to have earned a Polestar cannot precess.
+    s.nodes.set("a.pole");
+    s.age_time = 3600.0;
+    assert!(!can_precess(&s));
+    s.age_time = 3.0 * 3600.0;
+    assert!(can_precess(&s));
+}
+
+#[test]
+fn the_age_clock_runs_with_the_machine_and_restarts_at_precession() {
+    let mut s = tuned(&[2.0, 3.0]);
+    s.works.mainspring = true;
+    brass_engine::advance::advance_time(&mut s, 90.0, Default::default());
+    assert_eq!(s.age_time, 90.0);
+    s.nodes.set("a.pole");
+    s.brightest_age = 40.0;
+    s.age_time = 86400.0;
+    assert!(precess(&mut s));
+    assert_eq!(s.age_time, 0.0);
+    assert_eq!(s.polestars, 8.0);
+}
+
+#[test]
 fn precession_needs_the_pole() {
     let mut s = new_game(1.0);
+    s.age_time = 86400.0;
     s.brightest_age = 40.0;
     assert!(!can_precess(&s));
     s.nodes.set("a.pole");
@@ -206,6 +244,7 @@ fn precession_keeps_automaton_stars_codex_and_vigil_rewards_resets_starlight_and
         .into_iter()
         .map(|k| (k.to_string(), true))
         .collect();
+    s.age_time = 86400.0;
     s.brightest_age = 40.0;
     s.starlight = 300.0;
     s.starlight_age = 900.0;
@@ -240,6 +279,7 @@ fn precession_memory_of_light_starts_the_age_with_10_percent_of_the_best_age() {
     let mut s = new_game(1.0);
     s.nodes.set("a.pole");
     s.axioms.set("memory");
+    s.age_time = 86400.0;
     s.brightest_age = 40.0;
     s.starlight_age = 1500.0;
     precess(&mut s);
@@ -249,12 +289,14 @@ fn precession_memory_of_light_starts_the_age_with_10_percent_of_the_best_age() {
 #[test]
 fn precession_halls_and_axioms_cost_polestars() {
     let mut s = new_game(1.0);
-    s.polestars = 3.0;
+    s.polestars = 5.0;
     assert!(!buy_hall(&mut s, 2));
     assert!(buy_hall(&mut s, 1));
     assert!(s.halls[1].owned);
     assert_eq!(s.polestars, 0.0);
-    s.polestars = 4.0;
+    s.polestars = 109.0;
+    assert!(!buy_axiom(&mut s, "p11"));
+    s.polestars = 110.0;
     assert!(buy_axiom(&mut s, "p11"));
     assert!(s.axioms.truthy("p11"));
 }

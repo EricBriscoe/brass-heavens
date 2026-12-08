@@ -14,7 +14,7 @@ use brass_engine::commands::Command;
 use brass_engine::content::economy::econ;
 use brass_engine::content::journal::JOURNAL;
 use brass_engine::content::vigils::vigil_by_id;
-use brass_engine::prestige::{can_dawn, dawn_gain, night_share};
+use brass_engine::prestige::{can_dawn, dawn_gain, dawn_rate, night_share};
 use brass_engine::resonance::res_by_key;
 use brass_engine::state::GameEvent;
 use leptos::prelude::*;
@@ -356,15 +356,18 @@ pub fn App() -> impl IntoView {
                 <span class="num">{move || fmt_l(g.read(|s| s.brightest))}</span>
                 ", and its star returns to the sky."
             </p>
-            <Show when=move || g.read(night_share) < 1.0>
-                <p class="small">
-                    "A Night pays its full Starlight once it has lasted "
-                    <span class="num">{fmt_time(econ().starlight.full_night_sec)}</span>
-                    "; this one has lasted "
-                    <span class="num">{move || fmt_time(g.read(|s| s.night_time))}</span>
-                    "."
-                </p>
-            </Show>
+            <p class="small">
+                "A Night pays for its length: at this brightness, "
+                <span class="num">{move || fmt(g.read(dawn_rate))}</span>
+                " Starlight for every "
+                <span class="num">{fmt_time(econ().starlight.full_night_sec)}</span>
+                ". This one has lasted "
+                <span class="num">{move || fmt_time(g.read(|s| s.night_time))}</span>
+                "."
+                <Show when=move || g.read(night_share) < 1.0>
+                    " A Night shorter than that pays less than its share."
+                </Show>
+            </p>
             <p class="small dim">
                 "Reset: Lumen, spheres, mass, escapements, depth and wheels. Kept: Starlight, the Firmament, the Codex and its Insight, the journal."
             </p>

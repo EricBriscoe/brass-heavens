@@ -314,6 +314,7 @@ pub fn advance_time_with_report(
         advance_beats(s, spring - repay, in_comet, rep);
         s.clock += dt;
         s.night_time += dt;
+        s.age_time += dt;
         if !opts.offline {
             s.stats.play_seconds += dt;
         }

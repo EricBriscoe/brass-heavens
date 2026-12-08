@@ -226,6 +226,8 @@ fn long_hidden_gap_is_capped_by_the_mainspring_and_segmented() {
     };
     assert!(t0.elapsed().as_millis() < limit_ms);
     close_to(s.night_time, 8.0 * 3600.0, 3);
+    // The Age's clock stops with the mainspring too: time away past the cap earns no Polestars.
+    close_to(s.age_time, 8.0 * 3600.0, 3);
     close_to(rep.seconds, 8.0 * 3600.0, 3);
     assert!(rep.segments <= 2200.0);
 }

@@ -36,3 +36,21 @@ test('Buy cheapest lights every star the Starlight affords, cheapest first', asy
   await expect(page.locator('.firmament-panel')).toContainText('3 lit; you hold 0 ★');
   await expect(buy).toBeDisabled();
 });
+
+// Precession pays for the Age's length at the rate of its brightest chord, and the Halls tab says so
+// in numbers: the rate a day, how long the Age has run, and what Precession would pay now.
+test('the Halls tab shows the Polestars an Age earns a day and what Precession pays now', async ({ context }) => {
+  const page = await seeded(context, (s: any) => {
+    s.nodes['a.pole'] = true;
+    s.brightestAge = 40; // ((40 - 24) / 4)^1.5 = 8 Polestars a day
+    s.ageTime = 12 * 3600;
+    s.settings.offline = false;
+  });
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'Halls' }).click();
+  const panel = page.locator('.halls-panel');
+  await expect(panel).toContainText('8.0 ✦ a day, over 12:0');
+  await expect(panel.getByRole('button', { name: /Precess for 4 ✦/ })).toBeEnabled();
+  await expect(panel).toContainText('Hall of Glass');
+  await expect(panel).toContainText('5 ✦');
+});

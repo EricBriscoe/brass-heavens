@@ -63,7 +63,7 @@ fn to_json(s: &GameState) -> Json {
     let a = &s.auto;
     let st = &s.stats;
     let se = &s.settings;
-    obj(vec![
+    let mut o = obj(vec![
         ("version", num(s.version)),
         ("seed", num(s.seed)),
         ("lumen", Json::Str(s.lumen.to_string())),
@@ -193,7 +193,13 @@ fn to_json(s: &GameState) -> Json {
             ]),
         ),
         ("savedAt", num(s.saved_at)),
-    ])
+    ]);
+    // Newer than the TypeScript format: written only once it holds something, so a save that
+    // never had it reads back byte for byte.
+    if s.age_time > 0.0 {
+        o.set("ageTime", num(s.age_time));
+    }
+    o
 }
 
 pub fn serialize(s: &GameState) -> String {
@@ -451,6 +457,11 @@ fn read_state(
     s.lumen_night = lumen_night;
     s.clock = field("clock")?;
     s.night_time = field("nightTime")?;
+    s.age_time = match m.get("ageTime") {
+        None => 0.0,
+        Some(Json::Num(x)) if x.is_finite() && *x >= 0.0 => *x,
+        Some(_) => return Err(damaged("ageTime")),
+    };
     s.beat = field("beat")?;
     s.beat_frac = field("beatFrac")?;
     s.crank_lead = field("crankLead")?;

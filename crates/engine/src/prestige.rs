@@ -17,7 +17,8 @@ use crate::state::{GameState, Record, Star, empty_sphere};
 
 const MAX_STARS: f64 = 1500.0;
 
-pub fn dawn_gain(s: &GameState) -> f64 {
+/// Starlight this Night earns for each `full_night_sec` it lasts, from its brightest chord.
+pub fn dawn_rate(s: &GameState) -> f64 {
     if s.brightest == f64::NEG_INFINITY {
         return 0.0;
     }
@@ -30,21 +31,23 @@ pub fn dawn_gain(s: &GameState) -> f64 {
         }
         - st.offset;
     if l >= 0.0 {
-        (st.mult * pow(10.0, st.k * l) * night_share(s)).floor()
+        st.mult * pow(10.0, st.k * l)
     } else {
         0.0
     }
 }
 
-/// The share of its Starlight a Night has earned so far: all of it once it has lasted
-/// `full_night_sec`.
+pub fn dawn_gain(s: &GameState) -> f64 {
+    (dawn_rate(s) * night_share(s)).floor()
+}
+
+/// How many times its Starlight rate a Night has earned so far: its length in units of
+/// `full_night_sec`, less than that share while it is shorter than one unit.
 pub fn night_share(s: &GameState) -> f64 {
     let st = &econ().starlight;
     if st.full_night_sec > 0.0 {
-        pow(
-            jsmath::min(1.0, jsmath::max(0.0, s.night_time) / st.full_night_sec),
-            st.share_power,
-        )
+        let x = jsmath::max(0.0, s.night_time) / st.full_night_sec;
+        if x < 1.0 { pow(x, st.share_power) } else { x }
     } else {
         1.0
     }
@@ -251,14 +254,25 @@ pub fn start_vigil(s: &mut GameState, id: &str) -> bool {
     true
 }
 
-pub fn polestar_gain(s: &GameState) -> f64 {
+/// Polestars this Age earns for each `full_age_sec` it lasts, from its brightest chord.
+pub fn polestar_rate(s: &GameState) -> f64 {
     let p = &econ().polestar;
     let l = (s.brightest_age - p.offset) / p.div;
-    if l > 0.0 {
-        pow(l, p.power).floor()
+    if l > 0.0 { pow(l, p.power) } else { 0.0 }
+}
+
+/// The Age's length in units of `full_age_sec`.
+pub fn age_share(s: &GameState) -> f64 {
+    let full = econ().polestar.full_age_sec;
+    if full > 0.0 {
+        jsmath::max(0.0, s.age_time) / full
     } else {
-        0.0
+        1.0
     }
+}
+
+pub fn polestar_gain(s: &GameState) -> f64 {
+    (polestar_rate(s) * age_share(s)).floor()
 }
 
 pub fn can_precess(s: &GameState) -> bool {
@@ -281,6 +295,7 @@ pub fn precess(s: &mut GameState) -> bool {
         0.0
     };
     s.starlight_age = 0.0;
+    s.age_time = 0.0;
     let mut keep: Record<bool> = Record::new();
     for n in NODES {
         if n.c == Constellation::Automaton && s.nodes.truthy(n.id) {
@@ -296,24 +311,47 @@ pub fn precess(s: &mut GameState) -> bool {
     true
 }
 
+/// Polestar price of Hall `h` (infinite for a Hall that does not exist).
+pub fn hall_cost(h: usize) -> f64 {
+    match econ().hall_costs.get(h) {
+        Some(&c) if h < HALLS.len() => c,
+        _ => f64::INFINITY,
+    }
+}
+
+/// Polestar price of an Axiom (infinite for one that does not exist).
+pub fn axiom_cost(id: &str) -> f64 {
+    let c = &econ().axiom_costs;
+    match id {
+        "p11" => c.p11,
+        "p13" => c.p13,
+        "lim12" => c.lim12,
+        "lim16" => c.lim16,
+        "memory" => c.memory,
+        "sympathy" => c.sympathy,
+        "perpetual" => c.perpetual,
+        "cartography" => c.cartography,
+        _ => f64::INFINITY,
+    }
+}
+
 pub fn buy_hall(s: &mut GameState, h: usize) -> bool {
-    let Some(def) = HALLS.get(h) else {
-        return false;
-    };
-    if s.halls[h].owned || s.polestars < def.cost {
+    let cost = hall_cost(h);
+    if h >= HALLS.len() || s.halls[h].owned || s.polestars < cost {
         return false;
     }
-    s.polestars -= def.cost;
+    s.polestars -= cost;
     s.halls[h].owned = true;
     invalidate(s);
     true
 }
 
 pub fn buy_axiom(s: &mut GameState, id: &str) -> bool {
-    let Some(a) = axiom_by_id(id) else {
+    if axiom_by_id(id).is_none() {
         return false;
-    };
-    if s.axioms.truthy(id) || s.polestars < a.cost {
+    }
+    let cost = axiom_cost(id);
+    if s.axioms.truthy(id) || s.polestars < cost {
         return false;
     }
     if id == "lim16" && !s.axioms.truthy("lim12") {
@@ -322,7 +360,7 @@ pub fn buy_axiom(s: &mut GameState, id: &str) -> bool {
     if id == "p13" && !s.axioms.truthy("p11") {
         return false;
     }
-    s.polestars -= a.cost;
+    s.polestars -= cost;
     s.axioms.set(id);
     invalidate(s);
     true

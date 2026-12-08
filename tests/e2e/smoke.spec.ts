@@ -194,6 +194,9 @@ test('a focused toast stays until dismissed, then focus goes back', async ({ con
 test('Esc cannot close the other-tab notice', async ({ context }) => {
   const a = await context.newPage();
   await a.goto('/');
+  // The Wasm can start after the load event; until it has, A is not listening for B's hello, B takes
+  // the game, and the notice shows on A instead.
+  await expect(a.getByRole('button', { name: 'Turn the crank' })).toBeVisible();
   const b = await context.newPage();
   await b.goto('/');
   const notice = b.getByRole('dialog', { name: 'The orrery is running in another tab' });

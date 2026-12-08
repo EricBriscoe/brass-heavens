@@ -207,7 +207,7 @@ pub fn Halls() -> impl IntoView {
                 <section>
                     <h2>"The Great Chord"</h2>
                     <p class="small dim">
-                        "All 79 resonances, sounding in one Syzygy of all four Halls. This score counts what your drafts across every Hall would sound together: "
+                        "All 79 resonances, sounding in one Syzygy of all four Halls at 10^195 or brighter. This score counts what your drafts across every Hall would sound together: "
                         <span class="num light">{move || covered.with(Vec::len)}</span>
                         " of 79."
                     </p>

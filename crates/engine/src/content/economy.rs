@@ -151,6 +151,8 @@ pub struct Econ {
     pub jet_gc_mult: f64,
     /// Hall of Gold: what its mass is multiplied by.
     pub gold_mass_mult: f64,
+    /// The Great Chord ends the game only at this log10 brightness or more.
+    pub great_chord_log: f64,
     /// Each Deep Trains star multiplies all mass by this.
     pub deep_mass: f64,
     /// Sympathetic Strings: Insight multiplier for resonances sounding in a Syzygy.
@@ -229,7 +231,8 @@ impl Default for Econ {
                 comet: 5.0,
             },
             jet_gc_mult: 1e10,
-            gold_mass_mult: 1e10,
+            gold_mass_mult: 1e20,
+            great_chord_log: 195.0,
             deep_mass: 10.0,
             sympathy_insight: 1000.0,
             // Each level: every chord x1.5, for four times the Starlight of the level before.

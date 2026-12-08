@@ -7,8 +7,8 @@ use brass_engine::content::firmament::NODES;
 use brass_engine::decimal::Decimal;
 use brass_engine::milestones::after_segment;
 use brass_engine::prestige::{
-    buy_axiom, buy_hall, buy_node, can_dawn, can_precess, dawn, dawn_gain, great_chord_coverage,
-    node_cost, polestar_gain, precess, start_vigil,
+    buy_axiom, buy_hall, buy_node, can_dawn, can_precess, cheapest_node, dawn, dawn_gain,
+    great_chord_coverage, node_cost, polestar_gain, precess, start_vigil,
 };
 use brass_engine::state::{GameEvent, Record, ResState, new_game};
 use common::{Tuned, tuned, tuned_in};
@@ -310,4 +310,19 @@ fn the_great_chord_the_harmonic_series_across_four_halls_ends_the_game() {
     advance_beats(&mut s, 1.0, false, &mut new_report());
     assert!(s.ended);
     assert!(s.events.iter().any(|e| matches!(e, GameEvent::Ended)));
+}
+
+#[test]
+fn buying_the_cheapest_star_repeatedly_lights_the_most_stars() {
+    let mut s = new_game(1.0);
+    s.starlight = 5.0;
+    let mut bought = Vec::new();
+    while let Some(id) = cheapest_node(&s) {
+        assert!(buy_node(&mut s, id));
+        bought.push(id);
+    }
+    // Third Wheel (1), then the 2s in table order: Fifth Wheel (needs the Third) and the first spring.
+    assert_eq!(bought, ["g.third", "g.fifth", "e.spring1"]);
+    assert_eq!(s.starlight, 0.0);
+    assert_eq!(cheapest_node(&new_game(1.0)), None);
 }

@@ -7,7 +7,7 @@ use brass_engine::content::firmament::{
     CONSTELLATIONS, ConstellationDef, NODES, NodeDef, POLE_MIN_NODES, node_by_id,
 };
 use brass_engine::decimal::js_number_to_string;
-use brass_engine::prestige::{node_blocker, node_cost};
+use brass_engine::prestige::{cheapest_node, node_blocker, node_cost};
 use leptos::prelude::*;
 
 fn sx(n: &NodeDef) -> String {
@@ -207,6 +207,22 @@ pub fn Firmament() -> impl IntoView {
                 <span class="num light">{move || format!("{} ★", fmt(g.read(|s| s.starlight)))}</span>
                 "."
             </p>
+            <div class="row">
+                <button
+                    class:ready=move || g.read(|s| cheapest_node(s).is_some())
+                    disabled=move || g.read(|s| cheapest_node(s).is_none())
+                    title="Lights every star you can afford, cheapest first"
+                    on:click=move |_| {
+                        while let Some(id) = g.peek(cheapest_node) {
+                            if !g.cmd(Command::BuyNode { id: id.into() }, Src::Player) {
+                                break;
+                            }
+                        }
+                    }
+                >
+                    "Buy cheapest"
+                </button>
+            </div>
             {CONSTELLATIONS.iter().map(constellation).collect_view()}
             {detail}
         </div>

@@ -1,11 +1,12 @@
 //! Port of src/app/components/Workbench.svelte.
 
-use crate::format::{fmt_l, fmt_time, js_to_fixed};
+use crate::format::{fmt_l, fmt_time, income_change, js_to_fixed};
 use crate::game::{Src, Store};
 use crate::playtest::jnum;
 use crate::ui::announce;
 use crate::ui::panels::period_picker::PeriodPicker;
 use brass_engine::actions::{draft_changed, validate_draft, vigil_broken};
+use brass_engine::cache::version_of;
 use brass_engine::commands::{AutoSet, Command};
 use brass_engine::content::economy::econ;
 use brass_engine::content::halls::HALLS;
@@ -61,6 +62,11 @@ pub fn Workbench(#[prop(optional)] in_tab: bool) -> impl IntoView {
         })
     });
     let fog = Memo::new(move |_| g.read(|s| s.vigil.as_deref() == Some("fog")));
+    // Changes whenever the draft's income might: every command and level-up bumps the version.
+    let income_key = Memo::new(move |_| {
+        let h = g.hall.get();
+        (h, g.read(version_of), fog.get())
+    });
     let vigil_still = Memo::new(move |_| g.read(|s| s.vigil.as_deref() == Some("still")));
     let reasons = Memo::new(move |_| g.read(validate_draft));
     let ok = move || reasons.with(Vec::is_empty);
@@ -105,7 +111,7 @@ pub fn Workbench(#[prop(optional)] in_tab: bool) -> impl IntoView {
                 String::new()
             } else {
                 let r = pow(10.0, d - c);
-                if (0.995..=1.005).contains(&r) {
+                if income_change(r).is_none() {
                     "same as now".to_string()
                 } else {
                     format!(
@@ -222,7 +228,7 @@ pub fn Workbench(#[prop(optional)] in_tab: bool) -> impl IntoView {
                         </span>
                         <span>{sp.name}</span>
                     </label>
-                    <PeriodPicker i=i periods=periods />
+                    <PeriodPicker i=i periods=periods income_key=income_key />
                 </div>
                 <Show when=move || { gears_line().is_some() || !now_note().is_empty() }>
                     <div class="gears small dim">

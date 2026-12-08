@@ -46,15 +46,39 @@ pub fn compile_hall(s: &GameState, h: usize, use_draft: bool) -> Option<HallLive
 }
 
 /// log10 of how the draft's average income per beat would change with sphere `i` on period `p`
-/// (0 when equal). None when `i` is not mounted in the draft.
+/// (0 when equal). None when `i` is not mounted in the draft, or when another sphere mounted in
+/// the draft is on `p` (a draft that cannot be engaged).
 pub fn draft_period_gain(s: &GameState, h: usize, i: usize, p: f64) -> Option<f64> {
-    let x = s.halls[h].spheres.get(i)?;
-    if !(x.owned && x.draft_mounted) {
-        return None;
+    draft_period_gains(s, h, i, &[p]).pop().flatten()
+}
+
+/// [`draft_period_gain`] for each of `ps`, compiling the draft as it stands only once.
+pub fn draft_period_gains(s: &GameState, h: usize, i: usize, ps: &[f64]) -> Vec<Option<f64>> {
+    let hs = &s.halls[h];
+    let in_draft = |x: &crate::state::SphereSlot| x.owned && x.draft_mounted;
+    if !hs.spheres.get(i).is_some_and(in_draft) {
+        return vec![None; ps.len()];
     }
-    let before = avg_per_beat(&compile_hall(s, h, true)?.c);
-    let after = avg_per_beat(&compile_hall_with(s, h, true, Some((i, p)))?.c);
-    Some(if after == before { 0.0 } else { after - before })
+    let Some(base) = compile_hall(s, h, true) else {
+        return vec![None; ps.len()];
+    };
+    let before = avg_per_beat(&base.c);
+    let taken: Vec<f64> = hs
+        .spheres
+        .iter()
+        .enumerate()
+        .filter(|&(j, x)| j != i && in_draft(x))
+        .map(|(_, x)| period(&x.draft_gears))
+        .collect();
+    ps.iter()
+        .map(|&p| {
+            if taken.contains(&p) {
+                return None;
+            }
+            let after = avg_per_beat(&compile_hall_with(s, h, true, Some((i, p)))?.c);
+            Some(if after == before { 0.0 } else { after - before })
+        })
+        .collect()
 }
 
 /// [`compile_hall`] with sphere `over.0` on period `over.1`.

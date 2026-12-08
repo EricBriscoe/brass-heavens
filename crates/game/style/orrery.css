@@ -32,7 +32,7 @@
 .picker .value[aria-expanded='true'] { border-color: var(--brass); }
 .picker-list {
   position: absolute; top: calc(100% + 0.25rem); right: 0; z-index: 5;
-  min-width: 15rem; max-height: min(18rem, 60vh); overflow-y: auto;
+  min-width: 16rem; max-height: min(18rem, 60vh); overflow-y: auto;
   list-style: none; margin: 0; padding: 0.2rem 0;
   background: var(--night-2); border: 1px solid var(--rule-strong);
   box-shadow: 0 0.4rem 1.2rem rgba(0, 0, 0, 0.45);
@@ -40,7 +40,7 @@
 .picker-list:focus { outline: none; }
 .picker-list:focus-visible { outline: 2px solid var(--light); outline-offset: 1px; }
 .picker-list li {
-  display: grid; grid-template-columns: 2.4rem 2.2rem 1fr; align-items: baseline; gap: 0.3rem;
+  display: grid; grid-template-columns: 2.4rem 0.7rem 2.2rem 1fr; align-items: baseline; gap: 0.3rem;
   padding: 0.25rem 0.6rem; border: 0; border-left: 2px solid transparent; cursor: pointer;
 }
 .picker-list li.active { background: var(--night-3); }
@@ -49,8 +49,9 @@
 .picker-list .now { font-size: 0.75rem; color: var(--verdigris); }
 .picker-list .rings { font-size: 0.85rem; }
 .picker-list .ring.new { color: var(--light); }
-.picker-list li.better .p { color: var(--good); }
-.picker-list li.worse .p { color: var(--bad); }
+.picker-list .trend { font-size: 0.6rem; }
+.picker-list li.better :is(.p, .trend) { color: var(--good); }
+.picker-list li.worse :is(.p, .trend) { color: var(--bad); }
 @media (pointer: coarse) {
   .picker > button { min-height: 2.6rem; }
   .picker .step { width: 2.6rem; }

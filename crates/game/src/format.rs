@@ -266,3 +266,15 @@ pub fn fmt_l(l: f64) -> String {
 pub fn fmt_d(x: Decimal) -> String {
     fmt_dec(x, notation())
 }
+
+/// How an income ratio (new ÷ old) reads: Greater for more, Less for less, None when within half
+/// a percent either way, which the Workbench calls "same as now".
+pub fn income_change(ratio: f64) -> Option<std::cmp::Ordering> {
+    if ratio > 1.005 {
+        Some(std::cmp::Ordering::Greater)
+    } else if ratio < 0.995 {
+        Some(std::cmp::Ordering::Less)
+    } else {
+        None
+    }
+}

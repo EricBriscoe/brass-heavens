@@ -81,3 +81,18 @@ fn a_sphere_unmounted_in_the_draft_has_no_gain() {
     assert_eq!(draft_period_gain(&s, 0, 2, 6.0), None);
     assert!(draft_period_gain(&s, 0, 0, 2.0).is_some());
 }
+
+#[test]
+fn a_period_another_draft_sphere_is_on_has_no_gain() {
+    use brass_engine::live::{draft_period_gain, draft_period_gains};
+    let mut s = tuned_with(&[2.0, 3.0, 4.0], Tuned::default());
+    // Tin is on 3 and Iron on 4: Copper on either would share a period, which cannot be engaged.
+    assert_eq!(draft_period_gain(&s, 0, 0, 3.0), None);
+    assert_eq!(draft_period_gain(&s, 0, 0, 4.0), None);
+    // Once Iron leaves the draft, its period is free.
+    s.halls[0].spheres[2].draft_mounted = false;
+    let gains = draft_period_gains(&s, 0, 0, &[1.0, 3.0, 4.0]);
+    assert!(gains[0].is_some() && gains[2].is_some());
+    assert_eq!(gains[1], None);
+    assert_eq!(gains[0], draft_period_gain(&s, 0, 0, 1.0));
+}

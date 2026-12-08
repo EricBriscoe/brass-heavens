@@ -1,15 +1,17 @@
 //! A sphere's period on the Workbench. ◀ and ▶ (or the arrow keys) step through the periods that
 //! can be cut; the number opens the whole list, where each period shows what it would ring with the
 //! rest of the draft. A period, and a step button, is green if it would raise the draft's income
-//! and red if it would lower it.
+//! and red if it would lower it; listed periods also carry ▲ or ▼, and the steps a tooltip.
 //! Every change rings the new chord.
 
+use crate::format::income_change;
 use crate::game::{Src, Store};
 use brass_engine::commands::Command;
 use brass_engine::content::spheres::SPHERES;
 use brass_engine::decimal::js_number_to_string as js;
 use brass_engine::derived::{period, period_rings};
-use brass_engine::live::draft_period_gain;
+use brass_engine::jsmath::pow;
+use brass_engine::live::draft_period_gains;
 use brass_engine::state::GameState;
 use leptos::html::{Button, Div, Ul};
 use leptos::prelude::*;
@@ -47,20 +49,13 @@ impl Choice {
     }
 }
 
-/// log10(1.005): a change smaller than half a percent either way shows as no change.
-const SAME: f64 = 0.002_166_061_756_507_630_4;
-
-/// Whether sphere `i` on period `p` would raise (Greater) or lower (Less) the draft's income; None
-/// when about the same, or when `i` is not mounted in the draft.
-fn change_of(s: &GameState, h: usize, i: usize, p: f64) -> Option<Ordering> {
-    let d = draft_period_gain(s, h, i, p)?;
-    if d > SAME {
-        Some(Ordering::Greater)
-    } else if d < -SAME {
-        Some(Ordering::Less)
-    } else {
-        None
-    }
+/// Whether each of `ps` would raise (Greater) or lower (Less) the draft's income with sphere `i`
+/// on it; None when about the same, when `i` is not in the draft, or when another sphere is on it.
+fn changes(s: &GameState, h: usize, i: usize, ps: &[f64]) -> Vec<Option<Ordering>> {
+    draft_period_gains(s, h, i, ps)
+        .into_iter()
+        .map(|d| income_change(pow(10.0, d?)))
+        .collect()
 }
 
 /// ", more income" or ", less income" for a screen reader.
@@ -72,8 +67,22 @@ fn change_words(c: Option<Ordering>) -> &'static str {
     }
 }
 
+/// A step button's tooltip, so the colour is not the only sign.
+fn change_title(c: Option<Ordering>) -> Option<&'static str> {
+    match c {
+        Some(Ordering::Greater) => Some("More income"),
+        Some(Ordering::Less) => Some("Less income"),
+        _ => None,
+    }
+}
+
 #[component]
-pub fn PeriodPicker(i: usize, periods: Memo<Vec<f64>>) -> impl IntoView {
+pub fn PeriodPicker(
+    i: usize,
+    periods: Memo<Vec<f64>>,
+    /// Changes whenever the draft's income might: the Hall, the compile version, and the Fog.
+    income_key: Memo<(usize, u64, bool)>,
+) -> impl IntoView {
     let g = expect_context::<Store>();
     let sp = &SPHERES[i];
     let id = StoredValue::new(crate::ui::uid("period"));
@@ -91,15 +100,22 @@ pub fn PeriodPicker(i: usize, periods: Memo<Vec<f64>>) -> impl IntoView {
     // The nearest listed periods below and above the draft's (which may not be listed itself).
     let shorter = move || periods.with(|ps| ps.iter().rev().find(|&&p| p < draft_p.get()).copied());
     let longer = move || periods.with(|ps| ps.iter().find(|&&p| p > draft_p.get()).copied());
-    // What one step would do to the draft's income (nothing shown in the Fog).
-    let step_change = move |next: Option<f64>| {
-        let p = next?;
-        let h = g.hall.get();
-        g.read(|s| (s.vigil.as_deref() != Some("fog")).then(|| change_of(s, h, i, p)))
-            .flatten()
-    };
-    let shorter_change = Memo::new(move |_| step_change(shorter()));
-    let longer_change = Memo::new(move |_| step_change(longer()));
+    // What one step would do to the draft's income (nothing shown in the Fog). Worked out again
+    // only when the draft's income might have changed, not on every tick.
+    let steps = Memo::new(move |_| {
+        let (h, _, fog) = income_key.get();
+        let (a, b) = (shorter(), longer());
+        if fog {
+            return (None, None);
+        }
+        let ps: Vec<f64> = [a, b].into_iter().flatten().collect();
+        let mut cs = g.peek(|s| changes(s, h, i, &ps)).into_iter();
+        let a = a.and_then(|_| cs.next().flatten());
+        let b = b.and_then(|_| cs.next().flatten());
+        (a, b)
+    });
+    let shorter_change = Memo::new(move |_| steps.get().0);
+    let longer_change = Memo::new(move |_| steps.get().1);
 
     let open = RwSignal::new(false);
     let active = RwSignal::new(0usize);
@@ -107,21 +123,39 @@ pub fn PeriodPicker(i: usize, periods: Memo<Vec<f64>>) -> impl IntoView {
     let value = NodeRef::<Button>::new();
     let list = NodeRef::<Ul>::new();
 
+    // What each listed period would do to the draft's income, while the list is open.
+    let list_changes = Memo::new(move |_| {
+        if !open.get() {
+            return Vec::new();
+        }
+        let (h, _, fog) = income_key.get();
+        let cur = draft_p.get();
+        let ps = periods.get();
+        if fog {
+            return vec![None; ps.len()];
+        }
+        let mut cs = g.peek(|s| changes(s, h, i, &ps));
+        if let Some(k) = ps.iter().position(|&p| p == cur) {
+            cs[k] = None;
+        }
+        cs
+    });
     let choices = Memo::new(move |_| {
         if !open.get() {
             return Vec::new();
         }
+        let cs = list_changes.get();
         let h = g.hall.get();
         let now = live_p.get();
         let ps = periods.get();
-        let cur = draft_p.get();
         g.read(|s| {
             let fog = s.vigil.as_deref() == Some("fog");
             ps.iter()
-                .map(|&p| Choice {
+                .zip(cs.into_iter().chain(std::iter::repeat(None)))
+                .map(|(&p, change)| Choice {
                     p,
                     now: now == Some(p),
-                    change: (!fog && p != cur).then(|| change_of(s, h, i, p)).flatten(),
+                    change,
                     rings: (!fog).then(|| {
                         period_rings(s, h, i, p)
                             .into_iter()
@@ -295,6 +329,7 @@ pub fn PeriodPicker(i: usize, periods: Memo<Vec<f64>>) -> impl IntoView {
             <button
                 class="step"
                 aria-label=move || format!("Shorter{}", change_words(shorter_change.get()))
+                title=move || change_title(shorter_change.get())
                 class:better=move || shorter_change.get() == Some(Ordering::Greater)
                 class:worse=move || shorter_change.get() == Some(Ordering::Less)
                 disabled=move || shorter().is_none()
@@ -325,6 +360,7 @@ pub fn PeriodPicker(i: usize, periods: Memo<Vec<f64>>) -> impl IntoView {
             <button
                 class="step"
                 aria-label=move || format!("Longer{}", change_words(longer_change.get()))
+                title=move || change_title(longer_change.get())
                 class:better=move || longer_change.get() == Some(Ordering::Greater)
                 class:worse=move || longer_change.get() == Some(Ordering::Less)
                 disabled=move || longer().is_none()
@@ -377,6 +413,13 @@ pub fn PeriodPicker(i: usize, periods: Memo<Vec<f64>>) -> impl IntoView {
                                         }
                                     >
                                         <span class="p num">{js(p)}</span>
+                                        <span class="trend" aria-hidden="true">
+                                            {match change {
+                                                Some(Ordering::Greater) => "▲",
+                                                Some(Ordering::Less) => "▼",
+                                                _ => "",
+                                            }}
+                                        </span>
                                         <span class="now">{now.then_some("now")}</span>
                                         <span class="rings">{ring_views(c.rings)}</span>
                                     </li>

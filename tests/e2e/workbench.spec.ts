@@ -49,6 +49,9 @@ test('each period in the list is green if it would raise the draft\'s income, re
   await expect(option('1')).toHaveClass(/\bbetter\b/);
   await expect(option('9')).toHaveClass(/\bworse\b/);
   await expect(option('2')).not.toHaveClass(/\b(better|worse)\b/); // the draft's own period
+  await expect(option('3')).not.toHaveClass(/\b(better|worse)\b/); // Tin's: a shared period cannot be engaged
+  await expect(option('1').locator('.trend')).toHaveText('▲'); // not by colour alone
+  await expect(option('9').locator('.trend')).toHaveText('▼');
   const green = await option('1').locator('.p').evaluate((e) => getComputedStyle(e).color);
   const red = await option('9').locator('.p').evaluate((e) => getComputedStyle(e).color);
   expect(green).not.toBe(red);
@@ -57,9 +60,13 @@ test('each period in the list is green if it would raise the draft\'s income, re
 test('the step buttons are green or red by what one step would do to the draft\'s income', async ({ context }) => {
   const page = await open(context);
   const copper = page.getByRole('group', { name: 'Copper period' });
-  // Copper on 2: a step to 1 raises the draft's income, a step to 3 lowers it.
+  // Copper on 2: a step to 1 raises the draft's income; a step to 3 would share Tin's period.
   await expect(copper.getByRole('button', { name: 'Shorter, more income', exact: true })).toHaveClass(/\bbetter\b/);
-  await expect(copper.getByRole('button', { name: 'Longer, less income', exact: true })).toHaveClass(/\bworse\b/);
+  await expect(copper.getByRole('button', { name: 'Longer', exact: true })).not.toHaveClass(/\b(better|worse)\b/);
+  // Iron on 4: a step to 6, a free period, does change it.
+  const iron = page.getByRole('group', { name: 'Iron period' });
+  await expect(iron.getByRole('button', { name: /^Longer, (more|less) income$/ })).toHaveClass(/\b(better|worse)\b/);
+  await expect(copper.getByRole('button', { name: 'Shorter, more income', exact: true })).toHaveAttribute('title', 'More income');
 });
 
 test('the list picks with the keyboard and closes with Escape, back on the period', async ({ context }) => {

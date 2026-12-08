@@ -43,7 +43,16 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
-      - run: rustup toolchain install
+      # The pinned toolchain, kept between runs: quicker to restore than to install.
+      - uses: actions/cache@v6
+        id: toolchain
+        with:
+          path: |
+            ~/.rustup/toolchains
+            ~/.rustup/update-hashes
+          key: rustup-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
+      - if: steps.toolchain.outputs.cache-hit != 'true'
+        run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - name: Install Trunk 0.22.2 and worker-build
         run: |
@@ -53,8 +62,10 @@ jobs:
           cargo install worker-build --version ^0.9 --locked
       - name: Build the site and the Worker
         run: |
+          scripts/build-worker.sh &
+          worker=$!
           scripts/build-rust.sh dist
-          scripts/build-worker.sh
+          wait "$worker"
       - uses: actions/upload-artifact@v7
         with:
           name: site
@@ -65,7 +76,7 @@ jobs:
           overwrite: true
 
   # The game, the dashboard and the Worker with its database, end to end on a local `wrangler dev`.
-  # The tests are split over four runners (a runner's four cores are the limit, not the tests),
+  # The tests are split over six runners (a runner's four cores are the limit, not the tests),
   # and the ones tagged @webkit also run in Safari's engine (playwright.config.ts). These jobs
   # start with `build` and wait for its site (scripts/ci-fetch-site.sh), so their own setup, and
   # WebKit's minute-long install, cost no extra time.
@@ -80,10 +91,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: chrome 1/4, args: --project=chrome --shard=1/4 }
-          - { name: chrome 2/4, args: --project=chrome --shard=2/4 }
-          - { name: chrome 3/4, args: --project=chrome --shard=3/4 }
-          - { name: chrome 4/4, args: --project=chrome --shard=4/4 }
+          - { name: chrome 1/6, args: --project=chrome --shard=1/6 }
+          - { name: chrome 2/6, args: --project=chrome --shard=2/6 }
+          - { name: chrome 3/6, args: --project=chrome --shard=3/6 }
+          - { name: chrome 4/6, args: --project=chrome --shard=4/6 }
+          - { name: chrome 5/6, args: --project=chrome --shard=5/6 }
+          - { name: chrome 6/6, args: --project=chrome --shard=6/6 }
           - { name: webkit, args: --project=webkit, webkit: true }
     env:
       WRANGLER_SEND_METRICS: 'false'
@@ -103,7 +116,8 @@ jobs:
       - name: Fetch the site and the Worker, once `build` has them
         env:
           GH_TOKEN: ${{ github.token }}
-        run: scripts/ci-fetch-site.sh
+        # (WebKit's install has already taken longer than the script's first wait.)
+        run: scripts/ci-fetch-site.sh ${{ matrix.webkit && 0 || 15 }}
       - name: A throwaway admin token for this run
         run: |
           token="$(openssl rand -hex 24)"
@@ -180,10 +194,10 @@ jobs:
           echo "id=$id" >> "$GITHUB_OUTPUT"
           echo "Uploaded version $id"
 
-  # The smoke tests against the preview, split over three runners. Each starts with `build`,
+  # The smoke tests against the preview, split over four runners. Each starts with `build`,
   # then waits until the preview address serves this run's build (scripts/wait-for-build.sh).
   smoke:
-    name: smoke (${{ matrix.shard }}/3)
+    name: smoke (${{ matrix.shard }}/4)
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -193,7 +207,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     env:
       # The live URL is kept as a secret so it is masked in these public logs.
       GAME_URL: ${{ secrets.GAME_URL }}
@@ -220,7 +234,7 @@ jobs:
           preview="${GAME_URL/https:\/\//https://ci-}"
           echo "::add-mask::$preview"
           scripts/wait-for-build.sh "$preview" "The preview"
-          PW_BASE_URL="$preview" npx playwright test --project=chrome --shard=${{ matrix.shard }}/3 tests/e2e/smoke.spec.ts
+          PW_BASE_URL="$preview" npx playwright test --project=chrome --shard=${{ matrix.shard }}/4 tests/e2e/smoke.spec.ts
 
   # Only a version that passed everything becomes the live site. A failure anywhere before or
   # here leaves friends on the version they already had.

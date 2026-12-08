@@ -55,7 +55,7 @@ jobs:
         run: |
           scripts/build-rust.sh dist
           scripts/build-worker.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: site
           path: |
@@ -121,7 +121,7 @@ jobs:
       - if: failure()
         run: cat wrangler.log || true
       - if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-results-${{ strategy.job-index }}
           path: test-results/
@@ -164,7 +164,7 @@ jobs:
       # compiled here.
       - name: Fetch the tested site and Worker
         if: steps.creds.outputs.ok == 'true'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: site
       - name: Apply database migrations

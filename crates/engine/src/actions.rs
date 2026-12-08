@@ -171,6 +171,31 @@ pub fn toggle_mount(s: &mut GameState, hall: usize, sphere: usize) {
     }
 }
 
+/// Whether sphere `i` of Hall `h` could go on period `p` without [`validate_draft`] objecting to
+/// that period: its gears can be cut, no other sphere mounted in the draft is on it, and the Vigil
+/// allows it. Other spheres' periods only count while they are mounted in the draft.
+pub fn period_allowed(s: &GameState, h: usize, i: usize, p: f64) -> bool {
+    if gears_for(p, s.works.depth, &primes_for(s, h)).is_none() {
+        return false;
+    }
+    let others: Vec<f64> = s.halls[h]
+        .spheres
+        .iter()
+        .enumerate()
+        .filter(|&(j, x)| j != i && x.owned && x.draft_mounted)
+        .map(|(_, x)| period(&x.draft_gears))
+        .collect();
+    if others.contains(&p) {
+        return false;
+    }
+    match s.vigil.as_deref().and_then(vigil_by_id).map(|v| v.id) {
+        Some("silence") => p % 2.0 != 0.0,
+        Some("long") => p >= 30.0,
+        Some("strangers") => others.iter().all(|&q| gcd(p, q) == 1.0),
+        _ => true,
+    }
+}
+
 /// Reasons the draft cannot be engaged; empty when valid.
 pub fn validate_draft(s: &GameState) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();

@@ -57,12 +57,31 @@ test('each period in the list is green if it would raise the draft\'s income, re
   expect(green).not.toBe(red);
 });
 
+test('periods the draft could not be engaged with are greyed, but can still be chosen', async ({ context }) => {
+  const page = await open(context);
+  const copper = page.getByRole('group', { name: 'Copper period' });
+  // Copper on 2; Tin is on 3 and Iron on 4.
+  const longer = copper.getByRole('button', { name: 'Longer, cannot be engaged', exact: true });
+  await expect(longer).toHaveClass(/\binvalid\b/);
+  await expect(longer).toHaveAttribute('title', 'Cannot be engaged');
+  await expect(copper.getByRole('button', { name: /^Shorter/ })).not.toHaveClass(/\binvalid\b/);
+  await copper.locator('button.value').click();
+  const list = page.getByRole('listbox', { name: 'Copper periods' });
+  await expect(list.getByRole('option', { name: '3, cannot be engaged, rings 4:3 with Iron', exact: true })).toHaveClass(/\binvalid\b/);
+  await expect(list.getByRole('option', { name: /^4, cannot be engaged/ })).toHaveClass(/\binvalid\b/);
+  await expect(list.locator('li.invalid')).toHaveCount(2);
+  // Still choosable: the draft then shares a period, and says so.
+  await list.getByRole('option', { name: /^3,/ }).click();
+  await expect(copper.locator('button.value')).toHaveText('3');
+  await expect(page.locator('.workbench .reasons')).toContainText('Two spheres share period 3.');
+});
+
 test('the step buttons are green or red by what one step would do to the draft\'s income', async ({ context }) => {
   const page = await open(context);
   const copper = page.getByRole('group', { name: 'Copper period' });
   // Copper on 2: a step to 1 raises the draft's income; a step to 3 would share Tin's period.
   await expect(copper.getByRole('button', { name: 'Shorter, more income', exact: true })).toHaveClass(/\bbetter\b/);
-  await expect(copper.getByRole('button', { name: 'Longer', exact: true })).not.toHaveClass(/\b(better|worse)\b/);
+  await expect(copper.getByRole('button', { name: 'Longer, cannot be engaged', exact: true })).not.toHaveClass(/\b(better|worse)\b/);
   // Iron on 4: a step to 6, a free period, does change it.
   const iron = page.getByRole('group', { name: 'Iron period' });
   await expect(iron.getByRole('button', { name: /^Longer, (more|less) income$/ })).toHaveClass(/\b(better|worse)\b/);

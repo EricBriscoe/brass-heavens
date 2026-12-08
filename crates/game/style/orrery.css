@@ -52,6 +52,8 @@
 .picker-list .trend { font-size: 0.6rem; }
 .picker-list li.better :is(.p, .trend) { color: var(--good); }
 .picker-list li.worse :is(.p, .trend) { color: var(--bad); }
+.picker-list li.invalid :is(.p, .now, .rings) { color: var(--dim); opacity: 0.55; }
+.picker .step.invalid { color: var(--dim); }
 @media (pointer: coarse) {
   .picker > button { min-height: 2.6rem; }
   .picker .step { width: 2.6rem; }

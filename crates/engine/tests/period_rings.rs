@@ -96,3 +96,47 @@ fn a_period_another_draft_sphere_is_on_has_no_gain() {
     assert_eq!(gains[1], None);
     assert_eq!(gains[0], draft_period_gain(&s, 0, 0, 1.0));
 }
+
+// A period is allowed exactly when choosing it keeps a valid draft valid, under each Vigil's rule.
+#[test]
+fn a_period_is_allowed_exactly_when_the_draft_stays_valid() {
+    use brass_engine::actions::{period_allowed, set_draft_period, validate_draft};
+    use brass_engine::derived::periods_list;
+    for (vigil, start) in [
+        (None, [2.0, 3.0, 4.0]),
+        (Some("silence"), [3.0, 5.0, 9.0]),
+        (Some("long"), [30.0, 45.0, 60.0]),
+        (Some("strangers"), [2.0, 3.0, 5.0]),
+    ] {
+        let mut s = tuned_with(&start, Tuned::default());
+        s.vigil = vigil.map(String::from);
+        assert_eq!(validate_draft(&s), Vec::<String>::new(), "{vigil:?} start");
+        let (mut allowed, mut barred) = (0, 0);
+        for i in 0..3 {
+            for p in periods_list(&s, 0) {
+                let mut t = s.clone();
+                set_draft_period(&mut t, 0, i, p);
+                let ok = validate_draft(&t).is_empty();
+                assert_eq!(
+                    period_allowed(&s, 0, i, p),
+                    ok,
+                    "{vigil:?}: sphere {i} on {p}"
+                );
+                if ok { allowed += 1 } else { barred += 1 }
+            }
+        }
+        assert!(
+            allowed > 0 && barred > 0,
+            "{vigil:?}: {allowed} allowed, {barred} barred"
+        );
+    }
+}
+
+#[test]
+fn an_unmounted_spheres_period_does_not_bar_others() {
+    use brass_engine::actions::period_allowed;
+    let mut s = tuned_with(&[2.0, 3.0, 4.0], Tuned::default());
+    assert!(!period_allowed(&s, 0, 0, 4.0));
+    s.halls[0].spheres[2].draft_mounted = false;
+    assert!(period_allowed(&s, 0, 0, 4.0));
+}

@@ -249,3 +249,45 @@ Orders: Gold before Jet at the listed prices is 6 days slower; Jet before the 13
 | Auto-Dawn | not measurable: it acts only while the game is open, and the bot closes it |
 
 **Length (ten seeds each):** 4×20 day 22.6 (18.5 to 25.3); 2×10 day 25.5 (22.4 to 28.4); 1×15 day 37.1 (33 to 44).
+
+### Full audit at the shipped numbers
+
+2×10 player, four seeds, base day 24.7; one row is good to about ±1.5 days, so rows under 2 are "small", not ranked.
+
+| Left out | Days later |
+|---|---|
+| 5-gear, spheres 7 to 8, Vigil Gate | does not finish in 60 days |
+| Apprentice, Journeyman | does not finish (one seed in four does, after day 47) |
+| Spheres 9 and 10 | +24 |
+| Limits 8 and up | +22 |
+| Overtones | +11 |
+| Comet stars together | +11 |
+| Tenth sphere | +10 |
+| Heavy Metals II, III and Assay | +9.5 |
+| Attunements | +9.2 |
+| Deep Trains' mass | +7.1 |
+| Assay | +7.0 |
+| Lead's reward | +5.6 |
+| Longer Tails and Brighter Comets | +5.4 |
+| Comet-catcher | +5.1 |
+| Long Mainsprings I to III | +4.6 |
+| Sympathetic Strings | +4.5 |
+| Brighter Comets | +4.4 |
+| Stronger Springs II and III | +4.4 |
+| Fog's reward | +4.2 |
+| The Zenith's effect | +3.7 (six seeds), +8.5 (these four) |
+| Silence's reward | +3.6 |
+| Long Count's reward, The Comet's reward | +3.4 |
+| Decad | +3.0 |
+| Stellar Cartography | +2.6 |
+| Memory of Light | +2.3 |
+| Jet's multiplier, Strangers' reward | +2.0 |
+| Head Starts | +1.9 here; +0.7 daily; between −3.7 and +0.7 for 4×20 |
+| Three's reward | +1.4 |
+| Still Hand's reward | +1.1 |
+| Gold's mass (Gold bought before Jet) | +0.9 |
+| Heavy Metals III, Stronger Spring III | +0.4 |
+| Long Mainspring III, Perpetual Motion | 0 here; +1.6 and +0.2 away two days in five; +6.0 and +1.3 away four in three |
+| Auto-Dawn | 0: the bot closes the game, and it acts only while the game is open |
+
+Orders: Jet before the 13-gear +6.9; Gold before Jet +6.4; Gold before the 13-gear does not finish.

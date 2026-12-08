@@ -2,7 +2,9 @@
 
 use crate::actions::{buy, draft_changed, engage, validate_draft};
 use crate::decimal::Decimal;
-use crate::derived::{BuyItem, blocker, comet_window_sec, comets_on, cost_of, has, tempo};
+use crate::derived::{
+    BuyItem, blocker, comet_window_sec, comets_on, cost_of, has, tempo, vigil_max_rank, vigil_rank,
+};
 use crate::jsmath;
 use crate::live::live;
 use crate::state::GameState;
@@ -142,12 +144,12 @@ pub fn auto_harmonist_allowed(s: &GameState) -> bool {
     s.vigil.as_deref() != Some("fog")
 }
 
-/// Auto-Dawn may fire: it is bought and on, and no Vigil is still waiting to be kept.
+/// Auto-Dawn may fire: it is bought and on, and no Vigil with a rank left to keep is under way.
 pub fn auto_dawn_allowed(s: &GameState) -> bool {
     has(s, "a.dawn")
         && s.auto.dawn
         && !s
             .vigil
             .as_deref()
-            .is_some_and(|v| !v.is_empty() && !s.vigils_done.truthy(v))
+            .is_some_and(|v| !v.is_empty() && vigil_rank(s, v) < vigil_max_rank())
 }

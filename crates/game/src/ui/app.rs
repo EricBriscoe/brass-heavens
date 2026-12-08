@@ -14,6 +14,8 @@ use brass_engine::commands::Command;
 use brass_engine::content::economy::econ;
 use brass_engine::content::journal::JOURNAL;
 use brass_engine::content::vigils::vigil_by_id;
+use brass_engine::decimal::js_number_to_string;
+use brass_engine::derived::vigil_rank;
 use brass_engine::prestige::{can_dawn, dawn_gain, dawn_rate, night_share};
 use brass_engine::resonance::res_by_key;
 use brass_engine::state::GameEvent;
@@ -219,14 +221,22 @@ pub fn App() -> impl IntoView {
             }
             GameEvent::Vigil { id } => {
                 let v = vigil_by_id(id);
-                g.toast(
-                    &format!(
+                let rank = g.peek(|s| vigil_rank(s, id));
+                let text = if rank > 1.0 {
+                    format!(
+                        "Vigil kept: {}, rank {}. Polestars +{}%.",
+                        v.map_or("", |v| v.name),
+                        js_number_to_string(rank),
+                        js_number_to_string((econ().vigil_rank_bonus * 100.0).round())
+                    )
+                } else {
+                    format!(
                         "Vigil kept: {}. {}",
                         v.map_or("", |v| v.name),
                         v.map_or("", |v| v.reward)
-                    ),
-                    ToastKind::Vigil,
-                );
+                    )
+                };
+                g.toast(&text, ToastKind::Vigil);
             }
             GameEvent::DawnOpen => {
                 g.toast("The Dawn is open.", ToastKind::Discover);

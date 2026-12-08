@@ -3,6 +3,7 @@
 //! strings, non-finite numbers as `{"$n":"-Infinity"}`.
 
 use crate::content::economy::econ;
+use crate::content::vigils::MAX_RANK;
 use crate::decimal::Decimal;
 use crate::js::{Json, json_string_tagged, parse_json, revive_numbers};
 use crate::lz::decompress_from_base64;
@@ -198,6 +199,9 @@ fn to_json(s: &GameState) -> Json {
     // never had it reads back byte for byte.
     if s.age_time > 0.0 {
         o.set("ageTime", num(s.age_time));
+    }
+    if !s.vigil_ranks.is_empty() {
+        o.set("vigilRanks", record(&s.vigil_ranks, |&n| num(n)));
     }
     o
 }
@@ -484,6 +488,13 @@ fn read_state(
     s.dawns = field("dawns")?;
     s.vigil = vigil;
     s.vigils_done = top.record("vigilsDone", bool_value)?;
+    s.vigil_ranks = match m.get("vigilRanks") {
+        None => Record::new(),
+        Some(_) => top.record("vigilRanks", |v| {
+            v.as_f64()
+                .filter(|r| r.fract() == 0.0 && (2.0..=MAX_RANK as f64).contains(r))
+        })?,
+    };
     s.age = field("age")?;
     s.polestars = field("polestars")?;
     s.polestars_total = field("polestarsTotal")?;

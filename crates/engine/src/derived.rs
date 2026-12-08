@@ -3,6 +3,7 @@
 use crate::content::economy::econ;
 use crate::content::halls::HALLS;
 use crate::content::spheres::SPHERES;
+use crate::content::vigils::{MAX_RANK, VIGILS, vigil_by_id};
 use crate::decimal::{Decimal, js_number_to_string};
 use crate::jsmath::{self, log10, pow};
 use crate::resonance::{level_from_insight, res_by_key};
@@ -268,6 +269,41 @@ pub fn insight_mult(s: &GameState) -> f64 {
         m *= 2.0;
     }
     m
+}
+
+/// Ranks a Vigil can be kept to under the economy in force.
+pub fn vigil_max_rank() -> f64 {
+    jsmath::max(
+        1.0,
+        jsmath::min(econ().vigil_max_rank, MAX_RANK as f64).floor(),
+    )
+}
+
+/// The rank a Vigil has been kept to (0 = never).
+pub fn vigil_rank(s: &GameState, id: &str) -> f64 {
+    let kept = if s.vigils_done.truthy(id) { 1.0 } else { 0.0 };
+    jsmath::min(
+        vigil_max_rank(),
+        jsmath::max(kept, s.vigil_ranks.get(id).copied().unwrap_or(0.0)),
+    )
+}
+
+/// log10 of the chord the Vigil's next rank needs; None once every rank is kept.
+pub fn vigil_next_goal(s: &GameState, id: &str) -> Option<f64> {
+    let rank = vigil_rank(s, id);
+    if rank >= vigil_max_rank() {
+        return None;
+    }
+    vigil_by_id(id).map(|v| v.goals[rank as usize])
+}
+
+/// What the Vigil ranks kept after the first multiply an Age's Polestars by.
+pub fn rank_bonus(s: &GameState) -> f64 {
+    let extra: f64 = VIGILS
+        .iter()
+        .map(|v| jsmath::max(0.0, vigil_rank(s, v.id) - 1.0))
+        .sum();
+    1.0 + econ().vigil_rank_bonus * extra
 }
 
 pub fn offline_cap_sec(s: &GameState) -> f64 {

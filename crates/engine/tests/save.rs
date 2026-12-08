@@ -52,6 +52,27 @@ fn the_age_clock_is_saved_once_it_runs_and_a_bad_one_is_refused() {
 }
 
 #[test]
+fn vigil_ranks_are_saved_once_there_are_any_and_bad_ones_are_refused() {
+    let mut s = new_game(42.0);
+    assert!(!serialize(&s).contains("vigilRanks"));
+    s.vigils_done.set("three");
+    s.vigil_ranks.insert("three", 3.0);
+    let text = serialize(&s);
+    let back = deserialize(&text).unwrap();
+    assert_eq!(back.vigil_ranks.get("three"), Some(&3.0));
+    assert_eq!(serialize(&back), text);
+    for bad in ["1", "6", "2.5", "\"x\""] {
+        let crafted = text.replace("\"three\":3}", &format!("\"three\":{bad}}}"));
+        assert_ne!(crafted, text);
+        assert_eq!(
+            deserialize(&crafted).unwrap_err().0,
+            "Save is damaged: vigilRanks",
+            "{bad}"
+        );
+    }
+}
+
+#[test]
 fn export_import_round_trips_through_a_compressed_string() {
     let mut s = new_game(7.0);
     s.stats.crank_clicks = 99.0;

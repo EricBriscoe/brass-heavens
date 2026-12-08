@@ -481,11 +481,12 @@ fn compare(t: &mut Tally, path: &str, want: &Json, got: &Json) {
 
 #[test]
 fn rust_engine_replays_the_typescript_scenarios() {
-    // The fixture cannot be regenerated, and predates Nights and Ages that pay for their length and
-    // the month-long prices of Halls and Axioms: replay it under the rules it was recorded with.
+    // The fixture cannot be regenerated, and predates Nights and Ages that pay for their length,
+    // the month-long prices of Halls and Axioms and the ranks of Vigils: replay it under the rules it was recorded with.
     let mut econ = brass_engine::content::economy::Econ::default();
     econ.starlight.full_night_sec = 0.0;
     econ.polestar.full_age_sec = 0.0;
+    econ.vigil_max_rank = 1.0;
     econ.hall_costs = vec![0.0, 3.0, 12.0, 40.0];
     econ.axiom_costs = brass_engine::content::economy::AxiomCosts {
         p11: 4.0,

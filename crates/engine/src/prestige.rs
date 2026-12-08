@@ -8,7 +8,9 @@ use crate::content::firmament::{Constellation, NODES, POLE_MIN_NODES, node_by_id
 use crate::content::halls::HALLS;
 use crate::content::vigils::vigil_by_id;
 use crate::decimal::Decimal;
-use crate::derived::{has, has_axiom, mounts_allowed, period, periods_list, primes_for};
+use crate::derived::{
+    has, has_axiom, mounts_allowed, period, periods_list, primes_for, rank_bonus,
+};
 use crate::harmonist::night_tuner;
 use crate::jsmath::{self, imul, pow, to_int32};
 use crate::math::{gcd, mulberry32};
@@ -254,11 +256,16 @@ pub fn start_vigil(s: &mut GameState, id: &str) -> bool {
     true
 }
 
-/// Polestars this Age earns for each `full_age_sec` it lasts, from its brightest chord.
+/// Polestars this Age earns for each `full_age_sec` it lasts, from its brightest chord and the
+/// Vigil ranks kept.
 pub fn polestar_rate(s: &GameState) -> f64 {
     let p = &econ().polestar;
     let l = (s.brightest_age - p.offset) / p.div;
-    if l > 0.0 { pow(l, p.power) } else { 0.0 }
+    if l > 0.0 {
+        pow(l, p.power) * rank_bonus(s)
+    } else {
+        0.0
+    }
 }
 
 /// The Age's length in units of `full_age_sec`.

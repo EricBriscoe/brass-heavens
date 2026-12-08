@@ -19,3 +19,7 @@ opt-level = "z"
 lto = true
 codegen-units = 1
 panic = "abort"
+
+# The engine's tests replay long fixtures: unoptimised they take most of a minute.
+[profile.test.package.brass-engine]
+opt-level = 2

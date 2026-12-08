@@ -14,6 +14,10 @@ if (!remote && !process.env.ADMIN_TOKEN && existsSync('.dev.vars')) {
 export default defineConfig({
   testDir: 'tests/e2e',
   timeout: 60_000,
+  // Every test starts from its own fresh browser context, so tests in one file run side by side too.
+  fullyParallel: true,
+  // GitHub's runners have four cores.
+  workers: process.env.CI ? 4 : undefined,
   use: { baseURL: remote ?? 'http://localhost:8790', headless: true, viewport: { width: 1400, height: 900 } },
   projects: [
     { name: 'chrome', use: { channel: 'chrome' } },

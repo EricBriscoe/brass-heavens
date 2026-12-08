@@ -1,9 +1,9 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "brass-heavens-dev",
-  // The Worker is Rust (crates/worker), compiled to Wasm by worker-build: `cargo install worker-build --version ^0.9 --locked`.
+  // The Worker is Rust (crates/worker), compiled to Wasm by worker-build (scripts/build-worker.sh): `cargo install worker-build --version ^0.9 --locked`.
   "main": "crates/worker/build/index.js",
-  "build": { "command": "worker-build --release crates/worker", "watch_dir": "crates/worker/src" },
+  "build": { "command": "scripts/build-worker.sh", "watch_dir": "crates/worker/src" },
   "compatibility_date": "2026-12-01",
   // CI uploads each build first and tests it at its preview address (alias "ci") before it goes live.
   "workers_dev": true,

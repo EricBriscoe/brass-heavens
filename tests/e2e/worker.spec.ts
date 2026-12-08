@@ -35,12 +35,13 @@ test('worker: the service worker never caches the API, and the admin page never 
   await page.goto('/');
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.reload(); // now controlled by the service worker
-  const count = () => page.evaluate(async (h) => (await (await fetch('/api/admin/overview', { headers: h })).json()).players.length, auth);
-  const before = await count();
   const id = `sw-test-${Date.now()}`;
+  // Other tests add and delete players meanwhile, so this looks for its own player, not a count.
+  const listed = () => page.evaluate(async ([h, id]) => (await (await fetch('/api/admin/overview', { headers: h as Record<string, string> })).json()).players.some((p: { id: string }) => p.id === id), [auth, id] as const);
+  expect(await listed()).toBe(false);
   const batch = { v: 1, player: id, session: `${id}-s`, build: 't', recs: [{ i: `${id}.1`, k: 'ui', at: Date.now(), gt: 0, d: {} }] };
   expect((await request.post('/api/ingest', { data: batch })).status()).toBe(200);
-  expect(await count()).toBe(before + 1);
+  expect(await listed()).toBe(true);
   expect(await page.evaluate(async () => (await (await caches.open((await caches.keys())[0])).keys()).filter((r) => r.url.includes('/api/')).length)).toBe(0);
   await page.goto('/admin/');
   const offline = await page.evaluate(async () => (await (await caches.match('/'))?.text()) ?? '');

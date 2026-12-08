@@ -26,13 +26,17 @@ pub struct MassEcon {
     pub assay_every: f64,
 }
 
-/// Starlight = floor(mult * 10^(k * (log10 BC - offset))).
+/// Starlight = floor(mult * 10^(k * (log10 BC - offset)) * min(1, Night seconds / full_night_sec)^share_power):
+/// a Night shorter than `full_night_sec` pays a share that grows faster than its length, so each
+/// minute of a short Night is worth more than the one before and Dawn every few minutes does not pay.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StarlightEcon {
     pub offset: f64,
     pub k: f64,
     pub mult: f64,
+    pub full_night_sec: f64,
+    pub share_power: f64,
 }
 
 /// Polestars = floor(((log10 BC of the Age - offset) / div)^power).
@@ -102,6 +106,8 @@ impl Default for Econ {
                 offset: 7.0,
                 k: 0.1,
                 mult: 3.0,
+                full_night_sec: 900.0,
+                share_power: 2.0,
             },
             first_dawn_log: 8.5,
             polestar: PolestarEcon {

@@ -5,7 +5,8 @@
 //! (the workspace release profile optimizes for size, for the wasm game; with
 //! `CARGO_PROFILE_RELEASE_OPT_LEVEL=3` the 10-hour game runs about twice as fast).
 //! As in TypeScript, the first argument is the hours: `-v` alone means NaN hours.
-//! Environment: `ECON` (JSON patch of the economy, one level deep), `SNAPSHOT` (file for the final
+//! Environment: `ECON` (JSON patch of the economy, one level deep), `DAWN_AFTER` (seconds: Dawn
+//! as soon as it pays after that long, instead of at peak Starlight per hour), `SNAPSHOT` (file for the final
 //! export string). The output matches the TypeScript bot line for line; `--seconds` adds the exact
 //! bot time of each milestone.
 
@@ -457,6 +458,9 @@ fn main() {
     let hours = args.first().map_or(30.0, |a| string_to_number(a));
     let verbose = args.iter().any(|a| a == "-v");
     let seconds = args.iter().any(|a| a == "--seconds");
+    let dawn_after: Option<f64> = std::env::var("DAWN_AFTER")
+        .ok()
+        .map(|v| v.parse().expect("DAWN_AFTER must be seconds"));
     let mut bot = Bot {
         s: new_game(12345.0),
         t: 0.0,
@@ -488,15 +492,18 @@ fn main() {
         if endgame_set {
             continue;
         }
-        // Dawn when Starlight per hour of Night has peaked.
+        // Dawn when Starlight per hour of Night has peaked; with `DAWN_AFTER` (seconds), Dawn as soon
+        // as it pays after that long instead, as playtesters did (Nights of a few minutes).
         if can_dawn(&bot.s) {
             let s = &bot.s;
             let g = dawn_gain(s);
             let r = g / jsmath::max(1.0, s.night_time);
             night_best = jsmath::max(night_best, r);
-            if (g >= 1.0 && r < 0.85 * night_best && s.night_time > 900.0)
-                || s.night_time > 6.0 * 3600.0
-            {
+            let ready = match dawn_after {
+                Some(after) => g >= 1.0 && s.night_time >= after,
+                None => g >= 1.0 && r < 0.85 * night_best && s.night_time > 900.0,
+            };
+            if ready || s.night_time > 6.0 * 3600.0 {
                 let vigil = if has(s, "a.vigil") {
                     VIGILS[vigil_idx.min(VIGILS.len())..]
                         .iter()

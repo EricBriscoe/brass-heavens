@@ -30,9 +30,23 @@ pub fn dawn_gain(s: &GameState) -> f64 {
         }
         - st.offset;
     if l >= 0.0 {
-        (st.mult * pow(10.0, st.k * l)).floor()
+        (st.mult * pow(10.0, st.k * l) * night_share(s)).floor()
     } else {
         0.0
+    }
+}
+
+/// The share of its Starlight a Night has earned so far: all of it once it has lasted
+/// `full_night_sec`.
+pub fn night_share(s: &GameState) -> f64 {
+    let st = &econ().starlight;
+    if st.full_night_sec > 0.0 {
+        pow(
+            jsmath::min(1.0, jsmath::max(0.0, s.night_time) / st.full_night_sec),
+            st.share_power,
+        )
+    } else {
+        1.0
     }
 }
 

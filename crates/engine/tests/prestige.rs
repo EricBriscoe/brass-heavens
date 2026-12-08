@@ -16,6 +16,7 @@ use common::{Tuned, tuned, tuned_in};
 #[test]
 fn dawn_starlight_formula_floor_3_x_bc_over_1e7_pow_0_1() {
     let mut s = new_game(1.0);
+    s.night_time = 900.0;
     s.brightest = 9.0;
     assert_eq!(dawn_gain(&s), 4.0);
     s.brightest = 27.0;
@@ -27,6 +28,23 @@ fn dawn_starlight_formula_floor_3_x_bc_over_1e7_pow_0_1() {
     assert_eq!(dawn_gain(&s), 300.0);
     s.brightest = f64::NEG_INFINITY;
     assert_eq!(dawn_gain(&s), 0.0);
+}
+
+#[test]
+fn a_night_shorter_than_fifteen_minutes_pays_its_share_of_starlight() {
+    // The share is (length / 15 min)^2, so a Night of a few minutes pays almost nothing.
+    let mut s = new_game(1.0);
+    s.brightest = 27.0; // worth 300
+    s.night_time = 0.0;
+    assert_eq!(dawn_gain(&s), 0.0);
+    s.night_time = 180.0;
+    assert_eq!(dawn_gain(&s), 12.0);
+    s.night_time = 450.0;
+    assert_eq!(dawn_gain(&s), 75.0);
+    s.night_time = 900.0;
+    assert_eq!(dawn_gain(&s), 300.0);
+    s.night_time = 4.0 * 3600.0;
+    assert_eq!(dawn_gain(&s), 300.0);
 }
 
 #[test]
@@ -139,6 +157,7 @@ fn vigils_starting_a_vigil_takes_the_dawn_and_applies_the_rule() {
     s.flags.set("dawnOpen");
     s.nodes.set("a.vigil");
     s.brightest = 9.0;
+    s.night_time = 900.0;
     assert!(start_vigil(&mut s, "three"));
     assert_eq!(s.vigil.as_deref(), Some("three"));
     assert_eq!(s.night, 2.0);

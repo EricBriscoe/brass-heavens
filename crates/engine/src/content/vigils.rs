@@ -43,7 +43,7 @@ pub const VIGILS: &[VigilDef] = &[
         name: "The Long Count",
         rule: "Every period must be at least 30.",
         goals: [14.0, 42.0, 54.0, 60.0, 76.0],
-        reward: "+2 to the brightness used for Starlight.",
+        reward: "+1 to the brightness used for Starlight, and the Zenith costs a quarter as much.",
     },
     VigilDef {
         id: "fog",

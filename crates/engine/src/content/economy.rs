@@ -40,14 +40,20 @@ pub struct StarlightEcon {
     pub share_power: f64,
 }
 
-/// Polestars = floor(((log10 BC of the Age - offset) / div)^power * Age seconds / full_age_sec):
-/// an Age pays in proportion to how long it lasted, at the rate of its brightest chord.
+/// Polestars = floor(rate * Age seconds / full_age_sec): an Age pays in proportion to how long it
+/// lasted, at the rate of its brightest chord. The rate is `exp_rate` a day at a chord of
+/// 10^`exp_at` and ten times that for every `exp_div` orders of magnitude brighter, so that one
+/// order is worth the same share at every stage of the game; nothing below 10^`offset`.
+/// With `exp_div` 0 it is the rule before: ((log10 BC - offset) / div)^power.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PolestarEcon {
     pub offset: f64,
     pub div: f64,
     pub power: f64,
+    pub exp_at: f64,
+    pub exp_rate: f64,
+    pub exp_div: f64,
     /// 0 pays every Age the full rate whatever its length (the rule before Ages were timed).
     pub full_age_sec: f64,
 }
@@ -66,17 +72,20 @@ pub struct AxiomCosts {
     pub cartography: f64,
 }
 
-/// What the rewards of six Vigils are worth (Silence doubles a strength and Lead sets a growth,
-/// which are elsewhere).
+/// What the rewards of seven Vigils are worth (Lead sets a growth, which is with mass).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VigilRewards {
+    /// Silence: strength of the octave-family resonances times this.
+    pub silence: f64,
     /// Three: all mass times this.
     pub three: f64,
     /// The Still Hand: Tempo times this.
     pub still: f64,
-    /// The Long Count: added to the log10 brightness used for Starlight.
+    /// The Long Count: added to the log10 brightness used for Starlight, and what the Zenith's
+    /// price is divided by.
     pub long: f64,
+    pub long_zenith: f64,
     /// Fog: Insight times this.
     pub fog: f64,
     /// Strangers: strength of resonances between two primes times this.
@@ -134,6 +143,12 @@ pub struct Econ {
     pub vigil_rewards: VigilRewards,
     /// Hall of Jet: what its Grand Conjunction is multiplied by.
     pub jet_gc_mult: f64,
+    /// Hall of Gold: what its mass is multiplied by.
+    pub gold_mass_mult: f64,
+    /// Each Deep Trains star multiplies all mass by this.
+    pub deep_mass: f64,
+    /// Sympathetic Strings: Insight multiplier for resonances sounding in a Syzygy.
+    pub sympathy_insight: f64,
     pub zenith: ZenithEcon,
     pub offline_base_hours: f64,
     pub comet: CometEcon,
@@ -174,40 +189,48 @@ impl Default for Econ {
                 offset: 24.0,
                 div: 4.0,
                 power: 1.5,
+                exp_at: 40.0,
+                exp_rate: 8.0,
+                exp_div: 30.0,
                 full_age_sec: 86400.0,
             },
             // Priced against the Polestars a day each stage earns with the Vigil ranks within
             // reach kept and the Zenith raised, so that the whole ladder takes about a month (the balance bot's `CADENCE`
             // runs measure it).
-            hall_costs: vec![0.0, 5.0, 830.0, 1500.0],
+            hall_costs: vec![0.0, 5.0, 45_000.0, 300_000.0],
             axiom_costs: AxiomCosts {
-                p11: 240.0,
-                p13: 540.0,
-                lim12: 100.0,
-                lim16: 750.0,
+                p11: 600.0,
+                p13: 14_000.0,
+                lim12: 170.0,
+                lim16: 2700.0,
                 memory: 20.0,
-                sympathy: 55.0,
+                sympathy: 150.0,
                 perpetual: 20.0,
-                cartography: 65.0,
+                cartography: 300.0,
             },
             star_log_bonus: 1.0,
             polestar_bonus: 0.5,
             vigil_max_rank: 5.0,
             vigil_rank_bonus: 0.04,
             vigil_rewards: VigilRewards {
+                silence: 2.0,
                 three: 5.0,
                 still: 2.0,
-                long: 2.0,
+                long: 1.0,
+                long_zenith: 4.0,
                 fog: 2.0,
                 strangers: 1.5,
                 comet: 5.0,
             },
             jet_gc_mult: 1e10,
-            // Each level: every chord x2, for twice the Starlight of the level before.
+            gold_mass_mult: 1e10,
+            deep_mass: 10.0,
+            sympathy_insight: 10.0,
+            // Each level: every chord x2, for four times the Starlight of the level before.
             zenith: ZenithEcon {
                 base: 2000.0,
-                growth: 2.0,
-                cartography_growth: 1.7,
+                growth: 4.0,
+                cartography_growth: 3.0,
                 log_gain: std::f64::consts::LOG10_2,
             },
             offline_base_hours: 8.0,

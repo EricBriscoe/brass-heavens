@@ -202,11 +202,16 @@ pub fn log_mass(s: &GameState, hall: usize, i: usize) -> f64 {
             l += log3();
         }
     }
+    for id in ["g.deep1", "g.deep2", "g.deep3"] {
+        if has(s, id) {
+            l += log10(econ().deep_mass);
+        }
+    }
     if s.vigils_done.truthy("three") {
         l += log10(econ().vigil_rewards.three);
     }
-    if let Some(mm) = HALLS[hall].mass_mult {
-        l += log10(mm);
+    if HALLS[hall].mass_mult.is_some() {
+        l += log10(econ().gold_mass_mult);
     }
     l
 }
@@ -233,7 +238,7 @@ pub fn strength(s: &GameState, key: &str, hall: Option<usize>) -> f64 {
     };
     let mut st = def.tier * level_of(s, key);
     if s.vigils_done.truthy("silence") && OCTAVES.contains(&key) {
-        st *= 2.0;
+        st *= econ().vigil_rewards.silence;
     }
     if s.vigils_done.truthy("strangers") && PRIMES.contains(&def.a) && PRIMES.contains(&def.b) {
         st *= econ().vigil_rewards.strangers;

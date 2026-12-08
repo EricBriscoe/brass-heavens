@@ -26,7 +26,7 @@ fn dawn_starlight_formula_floor_3_x_bc_over_1e7_pow_0_1() {
     s.brightest = 37.0;
     assert_eq!(dawn_gain(&s), 3000.0);
     s.vigils_done.set("long");
-    s.brightest = 25.0;
+    s.brightest = 26.0;
     assert_eq!(dawn_gain(&s), 300.0);
     s.brightest = f64::NEG_INFINITY;
     assert_eq!(dawn_gain(&s), 0.0);
@@ -195,12 +195,12 @@ fn the_zenith_is_raised_with_starlight_and_makes_every_chord_brighter_outside_a_
     assert!(!raise_zenith(&mut s));
     s.nodes.set("a.pole");
     let dark = log_global(&s);
-    // Each level costs twice the last, from 2,000.
+    // Each level costs four times the last, from 2,000.
     assert_eq!(zenith_cost(&s), 2000.0);
     assert!(raise_zenith(&mut s));
     assert_eq!(
         (s.zenith, s.starlight, zenith_cost(&s)),
-        (1.0, 998_000.0, 4000.0)
+        (1.0, 998_000.0, 8000.0)
     );
     assert!(raise_zenith(&mut s));
     // Each level: every chord x2.
@@ -210,17 +210,48 @@ fn the_zenith_is_raised_with_starlight_and_makes_every_chord_brighter_outside_a_
     assert_eq!(log_global(&s), dark);
     s.vigil = None;
     // Not enough Starlight: nothing happens.
-    s.starlight = 7999.0;
+    s.starlight = 31_999.0;
     assert!(!raise_zenith(&mut s));
     assert_eq!(s.zenith, 2.0);
-    // Stellar Cartography: the price grows x1.7 a level.
+    // Stellar Cartography: the price grows x3 a level.
     s.axioms.set("cartography");
-    assert_eq!(zenith_cost(&s), (2000.0 * 1.7f64 * 1.7).ceil());
+    assert_eq!(zenith_cost(&s), 18_000.0);
     // Precession puts it out.
     s.brightest_age = 40.0;
     s.age_time = 86400.0;
     assert!(precess(&mut s));
     assert_eq!(s.zenith, 0.0);
+}
+
+#[test]
+fn an_age_earns_ten_times_the_polestars_for_every_thirty_orders_of_brightness() {
+    let mut s = new_game(1.0);
+    s.brightest_age = 40.0;
+    assert_eq!(polestar_rate(&s), 8.0);
+    s.brightest_age = 70.0;
+    assert!((polestar_rate(&s) - 80.0).abs() < 1e-9);
+    s.brightest_age = 100.0;
+    assert!((polestar_rate(&s) - 800.0).abs() < 1e-6);
+    // Nothing at or below 10^24.
+    s.brightest_age = 24.0;
+    assert_eq!(polestar_rate(&s), 0.0);
+}
+
+#[test]
+fn deep_trains_the_long_count_and_the_late_halls_have_effects_that_count() {
+    use brass_engine::derived::{gc_mult, log_mass};
+    let mut s = new_game(1.0);
+    // Each Deep Trains star: all mass x10.
+    let bare = log_mass(&s, 0, 0);
+    s.nodes.set("g.deep1");
+    s.nodes.set("g.deep2");
+    assert!((log_mass(&s, 0, 0) - bare - 2.0).abs() < 1e-12);
+    // Gold: mass ten billion times over. Jet: its Grand Conjunction pays as much.
+    assert!((log_mass(&s, 3, 0) - log_mass(&s, 0, 0) - 10.0).abs() < 1e-12);
+    assert_eq!((gc_mult(2), gc_mult(0)), (Some(1e10), None));
+    // The Long Count: the Zenith costs a quarter as much.
+    s.vigils_done.set("long");
+    assert_eq!(zenith_cost(&s), 500.0);
 }
 
 #[test]
@@ -384,9 +415,9 @@ fn precession_halls_and_axioms_cost_polestars() {
     assert!(buy_hall(&mut s, 1));
     assert!(s.halls[1].owned);
     assert_eq!(s.polestars, 0.0);
-    s.polestars = 239.0;
+    s.polestars = 599.0;
     assert!(!buy_axiom(&mut s, "p11"));
-    s.polestars = 240.0;
+    s.polestars = 600.0;
     assert!(buy_axiom(&mut s, "p11"));
     assert!(s.axioms.truthy("p11"));
 }

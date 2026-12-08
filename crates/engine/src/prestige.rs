@@ -233,7 +233,12 @@ pub fn cheapest_node(s: &GameState) -> Option<&'static str> {
 
 /// Starlight to raise the Zenith one more level.
 pub fn zenith_cost(s: &GameState) -> f64 {
-    (econ().zenith.base * pow(zenith_growth(s), s.zenith)).ceil()
+    let long = if s.vigils_done.truthy("long") {
+        econ().vigil_rewards.long_zenith
+    } else {
+        1.0
+    };
+    (econ().zenith.base / long * pow(zenith_growth(s), s.zenith)).ceil()
 }
 
 /// What the Zenith's price is multiplied by each level.
@@ -290,12 +295,15 @@ pub fn start_vigil(s: &mut GameState, id: &str) -> bool {
 /// Vigil ranks kept.
 pub fn polestar_rate(s: &GameState) -> f64 {
     let p = &econ().polestar;
-    let l = (s.brightest_age - p.offset) / p.div;
-    if l > 0.0 {
-        pow(l, p.power) * rank_bonus(s)
-    } else {
-        0.0
+    if !(s.brightest_age > p.offset) {
+        return 0.0;
     }
+    let rate = if p.exp_div > 0.0 {
+        p.exp_rate * pow(10.0, (s.brightest_age - p.exp_at) / p.exp_div)
+    } else {
+        pow((s.brightest_age - p.offset) / p.div, p.power)
+    };
+    rate * rank_bonus(s)
 }
 
 /// The Age's length in units of `full_age_sec`.

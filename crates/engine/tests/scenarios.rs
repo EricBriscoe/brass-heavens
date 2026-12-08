@@ -486,12 +486,18 @@ fn rust_engine_replays_the_typescript_scenarios() {
     let mut econ = brass_engine::content::economy::Econ::default();
     econ.starlight.full_night_sec = 0.0;
     econ.polestar.full_age_sec = 0.0;
+    econ.polestar.exp_div = 0.0;
     econ.vigil_max_rank = 1.0;
     econ.jet_gc_mult = 10.0;
+    econ.gold_mass_mult = 100.0;
+    econ.deep_mass = 1.0;
+    econ.sympathy_insight = 3.0;
     econ.vigil_rewards = brass_engine::content::economy::VigilRewards {
+        silence: 2.0,
         three: 2.0,
         still: 1.5,
         long: 1.0,
+        long_zenith: 1.0,
         fog: 2.0,
         strangers: 1.5,
         comet: 2.0,

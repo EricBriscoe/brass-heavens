@@ -168,3 +168,55 @@ Each Vigil can be kept again at a harder goal. Rank 1 is the old Vigil and rewar
 **Measured (five seeds each):** 4×20 day 21.8; 2×10 day 26.5; 1×15 day 35.0.
 
 The bot also plays better than it did for Stage 2 (it retunes at each session, does not end an Age for a small purchase, and buys the Axioms in a better order), which by itself took about four days off its game.
+
+## Stage 4: every element measured, and a Polestar rule that lets the small ones count (shipped)
+
+**What the full audit showed.** With each star (or chain of stars), Axiom and Vigil reward left out in turn, a third of them changed the ending day by nothing: springs, Attunements, comet stars, Deep Trains, Head Starts, and the rewards of Silence, Long Count, Fog and Comet. The cause was the Polestar formula, ((B − 24) / 4)^1.5: at a chord of 10^100, ten times brighter paid about 2% more, so only spheres, gears and Limits mattered.
+
+**The rule now.** An Age earns 8 Polestars a day at a chord of 10^40 and ten times that for every 30 orders brighter (`PolestarEcon::{exp_at, exp_rate, exp_div}`); one order is worth about 8% at every stage.
+
+**Other changes.** Each Deep Trains star: all mass ×10. Hall of Gold: mass ×10^10 (×100 and ×1 ended on the same day). Sympathetic Strings: Insight ×10. The Long Count: +1 brightness for Starlight and the Zenith at a quarter of the price. The Zenith's price grows ×4 a level (×3 with Stellar Cartography): at ×2 the game took twice as long without it.
+
+**Prices (Polestars):** Glass 5, Jet 45,000, Gold 300,000; Duodecad 170, Eleventh Wheel 600, Sedecad 2,700, Thirteenth Wheel 14,000; Memory of Light 20, Perpetual Motion 20, Sympathetic Strings 150, Stellar Cartography 300.
+
+**Worth of each element** (days later when left out; 2×10 persona; three seeds, six for the rows marked *; about ±1.5 and ±0.6):
+
+| Element | Days |
+|---|---|
+| 5-gear, 7-gear, spheres 7 to 9, Apprentice, Journeyman | the game does not finish in 60 days |
+| Limit 8 and up (Octonary, Decad, Overtones) | +29 |
+| Vigil Gate (all Vigils and ranks) | +20 |
+| Overtones | +17 |
+| Tenth sphere | +17 |
+| The Zenith | +16 |
+| Heavy Metals II, III and Assay | +7.7 |
+| Deep Trains (mass bonus)* | +5.5 |
+| Assay | +4.0 |
+| Lead's reward | +3.7 |
+| Strangers' reward | +3.3 |
+| Comet stars | +2.9, +0.7* with the bot catching comets |
+| Hall of Gold's mass, bought before Jet* | +2.7 |
+| Hall of Jet's multiplier* | +2.6 |
+| Three's reward* | +2.2 |
+| Silence's reward | +2.2 |
+| Decad | +2.2 |
+| Fog's reward | +2.1 |
+| Memory of Light | +2.1 |
+| Stellar Cartography | +2.0 |
+| Attunements | +1.6 |
+| Still Hand's reward | +1.6 |
+| Heavy Metals III* | +1.3 |
+| Long Mainspring I | +1.1 |
+| Long Count's reward* | +1.1 |
+| Stronger Springs* | +0.9 |
+| Brighter Comets* | +0.7 |
+| Sympathetic Strings* | +0.6 |
+| Comet-catcher*, The Comet's reward* | +0.4 |
+| Longer Tails* | +0.1 |
+| Head Starts, Auto-Dawn, Long Mainspring II and III, Perpetual Motion | 0 for this player: they save clicks or cover absences longer than hers |
+
+Orders: Gold before Jet at the listed prices is 6 days slower; Jet before the 13-gear 1 day slower; Limit 16 before the 11-gear was 3 days slower under the old rule.
+
+**Measured (five seeds each):** 4×20 day 22.4 (17.6 to 28.3); 2×10 day 25.3 (23.1 to 28.4); 1×15 day 35.4 (34 to 37). The steeper rule makes luck and tuning count for more: whether the Halls align for a Syzygy in the last Ages moves the ending by days.
+
+**Bot.** It now leaves the machine tuned for its brightest chord when a session ends (`LEAVE_INCOME` restores the old habit) and times chords into comets. `scratchpad/audit.py` in the session that did this ran the table; the method is `BAN`, `ECON` and `SEED` as above.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # wrangler's build command: compiles the Rust Worker (crates/worker) to crates/worker/build.
-# With WORKER_PREBUILT=1 it keeps the build that is already there: CI's deploy job uploads the
-# very files the browser tests ran against, and has no Rust toolchain.
+# With WORKER_PREBUILT=1 it keeps the build that is already there: CI builds the Worker once, and
+# its test and deploy jobs, which have no Rust toolchain, run and upload those very files.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 if [ "${WORKER_PREBUILT:-}" = 1 ]; then

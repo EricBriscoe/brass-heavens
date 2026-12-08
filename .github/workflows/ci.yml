@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Formatting and lints; `test` and `e2e` run beside it.
+  # Formatting and lints. Every job but `deploy` starts at once.
   lint:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -36,24 +36,13 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --workspace
 
-  # The game, the dashboard and the Worker with its database, end to end on a local `wrangler dev`.
-  # On main, the site and Worker it tested are handed to `deploy` as they are.
-  e2e:
+  # The site (game at /, dashboard at /admin/) and the Worker, built once. The browser tests run
+  # against this build, and on main `deploy` uploads the same files.
+  build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      WRANGLER_SEND_METRICS: 'false'
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 26
-          cache: npm
-      - run: npm ci
-      # The tests tagged @webkit also run in Safari's engine (playwright.config.ts). Its install
-      # takes about a minute, so it runs in the background while the site builds.
-      - name: Start installing WebKit
-        run: (npx playwright install --with-deps webkit > "$RUNNER_TEMP/webkit.log" 2>&1; echo $? > "$RUNNER_TEMP/webkit.status") &
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - name: Install Trunk 0.22.2 and worker-build
@@ -62,49 +51,84 @@ jobs:
           curl -sSfL https://github.com/trunk-rs/trunk/releases/download/v0.22.2/trunk-x86_64-unknown-linux-gnu.tar.gz | tar -xz -C "$HOME/.local/bin"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           cargo install worker-build --version ^0.9 --locked
-      - name: Build the site (game at /, dashboard at /admin/)
-        run: scripts/build-rust.sh dist
-      - name: A throwaway admin token for this run
+      - name: Build the site and the Worker
         run: |
-          token="$(openssl rand -hex 24)"
-          echo "::add-mask::$token"
-          printf 'ADMIN_TOKEN=%s\n' "$token" > .dev.vars
-          printf 'ADMIN_TOKEN=%s\n' "$token" >> "$GITHUB_ENV"
-      # `wrangler dev` builds the Rust Worker first (scripts/build-worker.sh).
-      - name: Build the Worker and start it with a local database
-        run: |
-          npx wrangler d1 migrations apply brass-heavens-playtest --local
-          npx wrangler dev --port 8790 > wrangler.log 2>&1 &
-          for i in $(seq 1 180); do curl -sf -o /dev/null http://localhost:8790/ && exit 0; sleep 0.5; done
-          cat wrangler.log; exit 1
-      - name: Wait for WebKit
-        run: |
-          until [ -f "$RUNNER_TEMP/webkit.status" ]; do sleep 0.5; done
-          status="$(cat "$RUNNER_TEMP/webkit.status")"
-          [ "$status" = 0 ] || cat "$RUNNER_TEMP/webkit.log"
-          exit "$status"
-      - name: Browser tests (system Chrome, preinstalled on the runner, and WebKit)
-        run: PW_BASE_URL=http://localhost:8790 npx playwright test
-      - if: failure()
-        run: cat wrangler.log
-      - if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: playwright-results
-          path: test-results/
-          retention-days: 7
-      - name: Keep the tested site and Worker for the deploy
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/upload-artifact@v4
+          scripts/build-rust.sh dist
+          scripts/build-worker.sh
+      - uses: actions/upload-artifact@v4
         with:
           name: site
           path: |
             dist/
             crates/worker/build/
           retention-days: 1
+          overwrite: true
+
+  # The game, the dashboard and the Worker with its database, end to end on a local `wrangler dev`.
+  # The tests are split over four runners (a runner's four cores are the limit, not the tests),
+  # and the ones tagged @webkit also run in Safari's engine (playwright.config.ts). These jobs
+  # start with `build` and wait for its site (scripts/ci-fetch-site.sh), so their own setup, and
+  # WebKit's minute-long install, cost no extra time.
+  e2e:
+    name: e2e (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read # to download the site while `build`'s run is still going
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: chrome 1/4, args: --project=chrome --shard=1/4 }
+          - { name: chrome 2/4, args: --project=chrome --shard=2/4 }
+          - { name: chrome 3/4, args: --project=chrome --shard=3/4 }
+          - { name: chrome 4/4, args: --project=chrome --shard=4/4 }
+          - { name: webkit, args: --project=webkit, webkit: true }
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+      # `wrangler dev` runs the Worker that `build` built (scripts/build-worker.sh).
+      WORKER_PREBUILT: 1
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      # Chrome is preinstalled on the runner.
+      - name: Install WebKit
+        if: matrix.webkit
+        run: npx playwright install --with-deps webkit
+      - name: Fetch the site and the Worker, once `build` has them
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/ci-fetch-site.sh
+      - name: A throwaway admin token for this run
+        run: |
+          token="$(openssl rand -hex 24)"
+          echo "::add-mask::$token"
+          printf 'ADMIN_TOKEN=%s\n' "$token" > .dev.vars
+          printf 'ADMIN_TOKEN=%s\n' "$token" >> "$GITHUB_ENV"
+      - name: Start the Worker with a local database
+        run: |
+          npx wrangler d1 migrations apply brass-heavens-playtest --local
+          npx wrangler dev --port 8790 > wrangler.log 2>&1 &
+          for i in $(seq 1 180); do curl -sf -o /dev/null http://localhost:8790/ && exit 0; sleep 0.5; done
+          cat wrangler.log; exit 1
+      - name: Browser tests
+        run: PW_BASE_URL=http://localhost:8790 npx playwright test ${{ matrix.args }}
+      - if: failure()
+        run: cat wrangler.log
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results-${{ strategy.job-index }}
+          path: test-results/
+          retention-days: 7
 
   deploy:
-    needs: [lint, test, e2e]
+    needs: [lint, test, build, e2e]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -136,7 +160,8 @@ jobs:
           cache: npm
       - if: steps.creds.outputs.ok == 'true'
         run: npm ci
-      # The site and the Worker exactly as `e2e` built and tested them: nothing is compiled here.
+      # The site and the Worker exactly as `build` made them and `e2e` tested them: nothing is
+      # compiled here.
       - name: Fetch the tested site and Worker
         if: steps.creds.outputs.ok == 'true'
         uses: actions/download-artifact@v4

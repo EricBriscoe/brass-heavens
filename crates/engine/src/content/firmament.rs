@@ -465,7 +465,7 @@ pub const NODES: &[NodeDef] = &[
         id: "a.dawn",
         c: Constellation::Automaton,
         name: "Auto-Dawn",
-        desc: "Takes the Dawn for you, by a rule you set.",
+        desc: "Takes the Dawn for you, by a rule you set. Every Dawn pays twice the Starlight.",
         cost: 300.0,
         requires: Some("a.journeyman"),
         x: 0.6,

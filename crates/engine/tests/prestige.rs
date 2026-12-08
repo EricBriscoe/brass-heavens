@@ -285,6 +285,15 @@ fn with_the_comet_catcher_a_caught_comet_lights_the_rest_of_the_night() {
 }
 
 #[test]
+fn auto_dawn_doubles_the_starlight_of_every_dawn() {
+    let mut s = new_game(1.0);
+    s.brightest = 40.0;
+    let bare = brass_engine::prestige::dawn_rate(&s);
+    s.nodes.set("a.dawn");
+    assert_eq!(brass_engine::prestige::dawn_rate(&s), 2.0 * bare);
+}
+
+#[test]
 fn vigils_kept_past_the_first_goal_gain_ranks() {
     // Three: goals 8, 13, 20, 24, 27.
     let mut s = new_game(1.0);

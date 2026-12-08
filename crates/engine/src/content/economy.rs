@@ -151,6 +151,8 @@ pub struct Econ {
     pub jet_gc_mult: f64,
     /// Hall of Gold: what its mass is multiplied by.
     pub gold_mass_mult: f64,
+    /// Auto-Dawn: every Dawn pays this many times the Starlight.
+    pub auto_dawn_starlight: f64,
     /// The Great Chord ends the game only at this log10 brightness or more.
     pub great_chord_log: f64,
     /// Each Deep Trains star multiplies all mass by this.
@@ -232,6 +234,7 @@ impl Default for Econ {
             },
             jet_gc_mult: 1e10,
             gold_mass_mult: 1e20,
+            auto_dawn_starlight: 2.0,
             great_chord_log: 195.0,
             deep_mass: 10.0,
             sympathy_insight: 1000.0,

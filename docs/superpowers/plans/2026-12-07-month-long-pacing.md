@@ -313,3 +313,9 @@ Orders: Jet before the 13-gear +6.9; Gold before Jet +6.4; Gold before the 13-ge
 **Bot.** It builds the final chord with every sphere it owns (`ENDGAME_MIN` for the bare one) and buys all spheres in every Hall by default.
 
 **Auto-Dawn** has no effect on pace by construction: Starlight is paid in proportion to a Night's length, so several Nights taken automatically earn what one long Night does. It saves the click for a player who leaves the game open.
+
+## Stage 7: Auto-Dawn pays (shipped)
+
+Starlight is paid in proportion to a Night's length, so Dawns taken automatically earned what one long Night did: Auto-Dawn had no effect on pace. Owning it now doubles the Starlight of every Dawn (`Econ::auto_dawn_starlight`). Twelve seeds, 2×10: day 24.2 with it, 26.3 without (+2.1).
+
+**Length (twelve seeds each):** 4×20 day 23.2 (18.3 to 34.6, median 21.6); 2×10 day 24.2 (22.1 to 29.1); 1×15 day 33.2 (31 to 36). The acceptance band is on the means (day 21 to 36); a single game of the most active player can end as early as day 18.

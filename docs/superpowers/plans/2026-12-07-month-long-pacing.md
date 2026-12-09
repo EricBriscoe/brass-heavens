@@ -387,3 +387,11 @@ Six seeds a row, about ±1 day. 2×10 player (base day 23.0) unless the row name
 | active no head1-2 | -3.1 |
 
 Reading it: nothing optional outweighs the core spheres, gears and Limits. The two rows at zero, the longer Mainsprings for a twice-a-day player, are absence cover and show up in the daily and away4 rows. "active no head1-2" is inside that player's noise (their games spread from day 18 to 35); the 2×10 and daily rows put Head Starts at about +3. "no zenith" is the bot, which stops taking Dawns with nothing to spend Starlight on; "zenith x1" is the Zenith's own worth. Memory of Light and Stellar Cartography average +1.5 and +1.2 over the four sweeps that measured them.
+
+## Stage 8: the late prices raised so the most active player takes three weeks (shipped)
+
+Twenty-four seeds of the 4×20 player on the Stage 7 build: mean day 21.9, median 21.2, eleven games under day 21. Head Starts measured 0.0 for that player on the same seeds (day 21.9 with and without), so the earlier −3.1 was noise.
+
+**Prices (Polestars):** Sedecad 5,000, Thirteenth Wheel 36,000, Jet 130,000, Gold 850,000.
+
+**Length (sixteen seeds each):** 4×20 day 25.5 (20.6 to 33.3, one game under day 21); 2×10 day 27.8 (23.1 to 35.1); 1×15 day 35.2 (31 to 39).

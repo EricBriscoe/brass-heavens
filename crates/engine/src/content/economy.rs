@@ -207,12 +207,12 @@ impl Default for Econ {
             // Priced against the Polestars a day each stage earns with the Vigil ranks within
             // reach kept and the Zenith raised, so that the whole ladder takes about a month (the balance bot's `CADENCE`
             // runs measure it).
-            hall_costs: vec![0.0, 5.0, 100_000.0, 650_000.0],
+            hall_costs: vec![0.0, 5.0, 130_000.0, 850_000.0],
             axiom_costs: AxiomCosts {
                 p11: 900.0,
-                p13: 28_000.0,
+                p13: 36_000.0,
                 lim12: 170.0,
-                lim16: 4000.0,
+                lim16: 5000.0,
                 memory: 20.0,
                 sympathy: 150.0,
                 perpetual: 20.0,

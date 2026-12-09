@@ -319,3 +319,71 @@ Orders: Jet before the 13-gear +6.9; Gold before Jet +6.4; Gold before the 13-ge
 Starlight is paid in proportion to a Night's length, so Dawns taken automatically earned what one long Night did: Auto-Dawn had no effect on pace. Owning it now doubles the Starlight of every Dawn (`Econ::auto_dawn_starlight`). Twelve seeds, 2×10: day 24.2 with it, 26.3 without (+2.1).
 
 **Length (twelve seeds each):** 4×20 day 23.2 (18.3 to 34.6, median 21.6); 2×10 day 24.2 (22.1 to 29.1); 1×15 day 33.2 (31 to 36). The acceptance band is on the means (day 21 to 36); a single game of the most active player can end as early as day 18.
+
+## Final audit, every row from the shipped build
+
+Six seeds a row, about ±1 day. 2×10 player (base day 23.0) unless the row names another: "daily" is 1×15 (base 33.7), "active" 4×20 (base 23.6), "away4" is away four extra days in every three (base 43.4). "no X" leaves the star or Axiom unbought; "off" and "x1" switch an effect off while the bot plays the same way.
+
+| Row | Days later |
+|---|---|
+| no seventh | does not finish in 62 days |
+| no overtones | does not finish in 62 days |
+| no octonary+ | does not finish in 62 days |
+| no s8-10 | does not finish in 62 days |
+| no s7-10 | does not finish in 62 days |
+| no journeyman+ | does not finish in 62 days |
+| no apprentice+ | does not finish in 62 days |
+| no a.vigil | does not finish in 62 days |
+| no zenith | does not finish in 62 days |
+| gold before p13 | does not finish in 62 days |
+| no s9-10 | +20.1 |
+| no heavy2+ | +11.2 |
+| no comet+ | +11.0 |
+| gold before jet | +10.5 |
+| no sympathy | +10.2 |
+| no a.comet | +9.7 |
+| no long1-3 | +9.1 |
+| no assay | +8.8 |
+| no s10 | +7.9 |
+| deep mass off | +7.9 |
+| no tails+ | +7.8 |
+| jet before p13 | +7.8 |
+| no attune1-3 | +7.3 |
+| zenith x1 | +7.0 |
+| away4 no long3,perp | +6.9 |
+| reward lead off | +5.6 |
+| no bright | +5.4 |
+| reward strangers off | +4.7 |
+| no decad | +4.5 |
+| no deep3 | +4.4 |
+| away4 no perpetual | +4.3 |
+| daily no long2-3 | +4.2 |
+| no spring2-3 | +3.8 |
+| no spring1-3 | +3.8 |
+| reward comet off | +3.8 |
+| daily no head1-2 | +3.7 |
+| no head1-2 | +3.3 |
+| reward fog off | +3.3 |
+| no head2 | +2.8 |
+| no deep2-3 | +2.7 |
+| no deep1-3 | +2.6 |
+| reward silence off | +2.4 |
+| reward still off | +2.3 |
+| no spring3 | +2.2 |
+| jet x1 | +2.1 |
+| reward three off | +2.0 |
+| reward long off | +1.9 |
+| no attune2-3 | +1.8 |
+| no attune3 | +1.7 |
+| no a.dawn | +1.5 |
+| gold x1 | +1.4 |
+| no heavy3 | +1.2 |
+| no perpetual | +1.1 |
+| no memory | +0.8 |
+| no cartography | +0.6 |
+| daily no a.dawn | +0.5 |
+| no long3 | +0.0 |
+| no long2-3 | +0.0 |
+| active no head1-2 | -3.1 |
+
+Reading it: nothing optional outweighs the core spheres, gears and Limits. The two rows at zero, the longer Mainsprings for a twice-a-day player, are absence cover and show up in the daily and away4 rows. "active no head1-2" is inside that player's noise (their games spread from day 18 to 35); the 2×10 and daily rows put Head Starts at about +3. "no zenith" is the bot, which stops taking Dawns with nothing to spend Starlight on; "zenith x1" is the Zenith's own worth. Memory of Light and Stellar Cartography average +1.5 and +1.2 over the four sweeps that measured them.

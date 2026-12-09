@@ -242,7 +242,7 @@ impl Default for Econ {
             zenith: ZenithEcon {
                 base: 2000.0,
                 growth: 4.0,
-                cartography_growth: 3.0,
+                cartography_growth: 2.5,
                 log_gain: 0.176_091_259_055_681_24,
             },
             offline_base_hours: 8.0,

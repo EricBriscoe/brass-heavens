@@ -213,9 +213,9 @@ fn the_zenith_is_raised_with_starlight_and_makes_every_chord_brighter_outside_a_
     s.starlight = 31_999.0;
     assert!(!raise_zenith(&mut s));
     assert_eq!(s.zenith, 2.0);
-    // Stellar Cartography: the price grows x3 a level.
+    // Stellar Cartography: the price grows x2.5 a level.
     s.axioms.set("cartography");
-    assert_eq!(zenith_cost(&s), 18_000.0);
+    assert_eq!(zenith_cost(&s), 12_500.0);
     // Precession puts it out.
     s.brightest_age = 40.0;
     s.age_time = 86400.0;

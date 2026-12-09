@@ -46,7 +46,7 @@ pub const AXIOMS: &[AxiomDef] = &[
     AxiomDef {
         id: "cartography",
         name: "Stellar Cartography",
-        desc: "Firmament stars cost 25% less, and the Zenith’s price grows ×3 a level instead of ×4.",
+        desc: "Firmament stars cost 25% less, and the Zenith’s price grows ×2.5 a level instead of ×4.",
     },
 ];
 

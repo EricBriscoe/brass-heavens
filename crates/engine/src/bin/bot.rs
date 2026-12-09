@@ -136,7 +136,7 @@ fn ps_order() -> &'static [Ps] {
     static ORDER: std::sync::OnceLock<Vec<Ps>> = std::sync::OnceLock::new();
     ORDER.get_or_init(|| {
         let text = std::env::var("PS_ORDER").unwrap_or_else(|_| {
-            "hall1,lim12,p11,lim16,cartography,sympathy,p13,memory,perpetual,hall2,hall3".into()
+            "hall1,memory,lim12,p11,lim16,cartography,sympathy,p13,perpetual,hall2,hall3".into()
         });
         text.split(',')
             .map(|x| match x.strip_prefix("hall") {

@@ -454,9 +454,9 @@ fn precession_halls_and_axioms_cost_polestars() {
     assert!(buy_hall(&mut s, 1));
     assert!(s.halls[1].owned);
     assert_eq!(s.polestars, 0.0);
-    s.polestars = 899.0;
+    s.polestars = 1299.0;
     assert!(!buy_axiom(&mut s, "p11"));
-    s.polestars = 900.0;
+    s.polestars = 1300.0;
     assert!(buy_axiom(&mut s, "p11"));
     assert!(s.axioms.truthy("p11"));
 }

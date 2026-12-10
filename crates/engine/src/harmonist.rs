@@ -1,10 +1,11 @@
 //! The Harmonist: a deterministic local search over tunings (`src/engine/harmonist.ts`).
 
 use crate::actions::{engage, set_draft_period};
+use crate::content::economy::econ;
 use crate::content::halls::HALLS;
 use crate::derived::{
-    has, limit, log_g, log_mass, mounts_allowed, periods_list, primes_for, primes_unlocked,
-    strength, tempo,
+    has, limit, log_g, log_mass, mounts_allowed, period, periods_from, periods_list, primes_for,
+    primes_unlocked, strength, tempo,
 };
 use crate::js::{Json, json_string};
 use crate::jsmath::{self, log10, pow, to_int32};
@@ -81,6 +82,10 @@ pub struct SearchInput {
     pub max_cycle: f64,
     #[serde(default)]
     pub coprime: bool,
+    /// Periods mounted in the other Halls' drafts: the brightest-chord goal also counts the
+    /// resonances this Hall would sound against them in a Syzygy.
+    #[serde(default)]
+    pub other_periods: Vec<f64>,
     /// Real sphere index for each entry of logMasses.
     #[serde(default)]
     pub sphere_idx: Option<Vec<usize>>,
@@ -243,6 +248,41 @@ impl Evaluator {
     }
 }
 
+impl Evaluator {
+    /// log10 of what the resonances between this tuning and the other Halls' periods would add
+    /// to a Syzygy, counting each resonance once and only if the tuning does not hold it itself.
+    /// Reads the pairs the last `eval` of `ps` left.
+    fn cross(&self, inp: &SearchInput, ps: &[f64]) -> f64 {
+        if inp.other_periods.is_empty() {
+            return 0.0;
+        }
+        let n = ps.len();
+        let mut seen = [false; 80];
+        for i in 0..n {
+            for j in 0..i {
+                let idx = self.pair[i * n + j];
+                if idx >= 0 {
+                    seen[idx as usize] = true;
+                }
+            }
+        }
+        let mut add = 0.0;
+        for &p in ps {
+            for &q in &inp.other_periods {
+                if let Some((a, b)) = ratio_ab(p, q)
+                    && a <= inp.limit
+                    && let Some(def) = res_by_ab(a, b)
+                    && !seen[def.index]
+                {
+                    seen[def.index] = true;
+                    add += self.log_res[def.index];
+                }
+            }
+        }
+        add
+    }
+}
+
 /// `evalTuning(inp, ps, masses = inp.logMasses)`.
 pub fn eval_tuning(inp: &SearchInput, ps: &[f64], masses: Option<&[f64]>) -> EvalResult {
     Evaluator::new(inp).eval(inp, ps, masses.unwrap_or(&inp.log_masses))
@@ -276,7 +316,7 @@ fn score(ev: &mut Evaluator, inp: &SearchInput, max_cycle: f64, ps: &[f64], mass
     }
     match &inp.goal {
         Goal::Income => e.avg - 1e-7 * log10(e.full_l),
-        Goal::Bright => e.full,
+        Goal::Bright => e.full + ev.cross(inp, ps),
         Goal::Insight(k) => pairs_holding(ps, k) * 1e4 + e.avg,
     }
 }
@@ -553,6 +593,19 @@ pub fn build_search_input(
         cands.retain(|&p| p % 2.0 == 1.0);
     }
     let t = tempo(s);
+    let mut other_periods = Vec::new();
+    if econ().harmonist_cross {
+        for (hi, h) in s.halls.iter().enumerate() {
+            if hi != hall && h.owned {
+                for x in h.spheres.iter().filter(|x| x.owned && x.draft_mounted) {
+                    let p = period(&x.draft_gears);
+                    if !other_periods.contains(&p) {
+                        other_periods.push(p);
+                    }
+                }
+            }
+        }
+    }
     let strengths = all_res()
         .iter()
         .map(|r| (r.key.clone(), strength(s, &r.key, Some(hall))))
@@ -572,6 +625,7 @@ pub fn build_search_input(
             1e4
         },
         coprime: vigil == Some("strangers"),
+        other_periods,
         sphere_idx: Some(idx),
     }
 }
@@ -607,7 +661,18 @@ pub fn harmonize(
         Some(r) => r,
         None => &mut next,
     };
-    let r = search_tuning(&inp, budget, rng);
+    // Deep trains offer many more periods than the search can cover: also search the periods a
+    // train of four builds, and keep the better tuning, so a deeper train never tunes worse.
+    let r = if econ().harmonist_shallow && s.works.depth > 4.0 {
+        let shallow = periods_from(&primes_for(s, hall), 4.0);
+        let mut low = inp.clone();
+        low.candidates.retain(|p| shallow.contains(p));
+        let a = search_tuning(&low, budget / 2.0, rng);
+        let b = search_tuning(&inp, budget / 2.0, rng);
+        if a.score >= b.score { a } else { b }
+    } else {
+        search_tuning(&inp, budget, rng)
+    };
     if r.periods.len() == inp.log_masses.len() && r.score > f64::NEG_INFINITY {
         let idx = inp.sphere_idx.clone().unwrap_or_default();
         apply_periods(s, hall, &idx, &r.periods);

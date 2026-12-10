@@ -196,7 +196,7 @@ impl Bot {
         if used < DUE.len() && s.night_time >= DUE[used] {
             for i in 0..s.halls.len() {
                 if s.halls[i].owned && s.halls[i].spheres.iter().any(|x| x.owned) {
-                    harmonize(s, i, 2500.0, Goal::Income, 300.0, None);
+                    harmonize(s, i, 2500.0 * budget_mult(), Goal::Income, 300.0, None);
                 }
             }
             if !engage(s) {
@@ -732,6 +732,11 @@ fn econ_from_env() {
     }
 }
 
+/// `HARM_BUDGET`: multiplies the Harmonist's search budget (the game's Harmonist III has 40,000).
+fn budget_mult() -> f64 {
+    std::env::var("HARM_BUDGET").map_or(1.0, |v| v.parse().expect("HARM_BUDGET"))
+}
+
 /// `CADENCE=NxM`: N sessions a day of M minutes each.
 fn cadence_from_env() -> Option<(usize, f64)> {
     let v = std::env::var("CADENCE").ok()?;
@@ -811,7 +816,14 @@ fn main() {
             {
                 for i in 0..bot.s.halls.len() {
                     if bot.s.halls[i].owned && bot.s.halls[i].spheres.iter().any(|x| x.owned) {
-                        harmonize(&mut bot.s, i, 2500.0, Goal::Bright, 300.0, None);
+                        harmonize(
+                            &mut bot.s,
+                            i,
+                            2500.0 * budget_mult(),
+                            Goal::Bright,
+                            300.0,
+                            None,
+                        );
                     }
                 }
                 engage(&mut bot.s);

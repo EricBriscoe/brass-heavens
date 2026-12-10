@@ -395,3 +395,17 @@ Twenty-four seeds of the 4×20 player on the Stage 7 build: mean day 21.9, media
 **Prices (Polestars):** Sedecad 5,000, Thirteenth Wheel 36,000, Jet 130,000, Gold 850,000.
 
 **Length (sixteen seeds each):** 4×20 day 25.5 (20.6 to 33.3, one game under day 21); 2×10 day 27.8 (23.1 to 35.1); 1×15 day 35.2 (31 to 39).
+
+## Stage 9: the Harmonist tunes for the Halls together (shipped)
+
+**What was wrong.** Twenty-four seeds: leaving the Deep Trains stars unbought cost 0.3 days, but switching off only their mass bonus cost 7.2, so deeper trains were slowing the game. Capping Train Depth at 4 ended it 2.4 days sooner. The loss was in the last two Ages, where the brightest chord is a Syzygy: the Harmonist tuned each Hall alone, and with deep trains it chose long, intricate periods that form few simple ratios with the other Halls'.
+
+**The Harmonist now:**
+- with the brightest-chord goal, also counts the resonances a Hall's periods would sound against the periods mounted in the other Halls (`harmonist_cross`; 2×10 ends day 17.7 with it, 26.8 without);
+- past Train Depth 4, also searches only the periods a train of four builds and keeps the better tuning (`harmonist_shallow`; day 16.0 with it, 17.7 without). Depth past 4 now costs about 0.6 days, and Deep Trains are worth +1.7.
+
+Limiting the Halls' combined cycle instead made the game slower (an hour: +3.8 days; fifteen minutes: +9.3) and was dropped.
+
+**Prices (Polestars):** Eleventh Wheel 1,300, Thirteenth Wheel 100,000, Jet 2,000,000, Gold 12,000,000.
+
+**Length (sixteen seeds each):** 4×20 day 24.3 (21.1 to 30.5); 2×10 day 27.0 (23.1 to 31.1); 1×15 day 37.2 (33 to 46).

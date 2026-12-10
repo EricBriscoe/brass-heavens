@@ -164,6 +164,10 @@ pub struct Econ {
     pub comet: CometEcon,
     pub crank_lead_sec: f64,
     pub harmonist_budget: Vec<f64>,
+    /// The Harmonist's brightest-chord goal counts resonances against the other Halls.
+    pub harmonist_cross: bool,
+    /// Past Train Depth 4 the Harmonist also searches the periods a train of four builds.
+    pub harmonist_shallow: bool,
 }
 
 impl Default for Econ {
@@ -207,10 +211,10 @@ impl Default for Econ {
             // Priced against the Polestars a day each stage earns with the Vigil ranks within
             // reach kept and the Zenith raised, so that the whole ladder takes about a month (the balance bot's `CADENCE`
             // runs measure it).
-            hall_costs: vec![0.0, 5.0, 130_000.0, 850_000.0],
+            hall_costs: vec![0.0, 5.0, 2_000_000.0, 12_000_000.0],
             axiom_costs: AxiomCosts {
-                p11: 900.0,
-                p13: 36_000.0,
+                p11: 1300.0,
+                p13: 100_000.0,
                 lim12: 170.0,
                 lim16: 5000.0,
                 memory: 20.0,
@@ -257,6 +261,8 @@ impl Default for Econ {
             },
             crank_lead_sec: 2.0,
             harmonist_budget: vec![0.0, 200.0, 5000.0, 40000.0],
+            harmonist_cross: true,
+            harmonist_shallow: true,
         }
     }
 }

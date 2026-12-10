@@ -66,6 +66,7 @@ fn input(candidates: Vec<f64>, log_masses: Vec<f64>, limit: f64, max_cycle: f64)
         goal: Goal::Income,
         max_cycle,
         coprime: false,
+        other_periods: Vec::new(),
         sphere_idx: None,
     }
 }
@@ -170,4 +171,19 @@ fn build_search_input_honours_vigil_rules() {
             .iter()
             .all(|&p| p % 2.0 == 1.0)
     );
+}
+
+#[test]
+fn the_brightest_goal_counts_resonances_against_the_other_halls() {
+    // Alone, the longer period is brighter; against a Hall holding period 2, period 4 also
+    // sounds 2:1 across the Halls (5:2 is past Limit 4).
+    let mut inp = input(vec![4.0, 5.0], vec![0.0], 4.0, 1e6);
+    inp.goal = Goal::Bright;
+    let best = |inp: &SearchInput| {
+        let mut r = mulberry32(1.0);
+        search_tuning(inp, 50.0, &mut || r.next()).periods
+    };
+    assert_eq!(best(&inp), vec![5.0]);
+    inp.other_periods = vec![2.0];
+    assert_eq!(best(&inp), vec![4.0]);
 }

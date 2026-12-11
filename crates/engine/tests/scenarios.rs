@@ -498,6 +498,7 @@ fn rust_engine_replays_the_typescript_scenarios() {
     econ.harmonist_shallow = false;
     econ.auto_dawn_starlight = 1.0;
     econ.deep_mass = 1.0;
+    econ.heavy3_mass = 3.0;
     econ.sympathy_insight = 3.0;
     econ.vigil_rewards = brass_engine::content::economy::VigilRewards {
         silence: 2.0,

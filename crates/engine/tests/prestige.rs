@@ -213,9 +213,9 @@ fn the_zenith_is_raised_with_starlight_and_makes_every_chord_brighter_outside_a_
     s.starlight = 31_999.0;
     assert!(!raise_zenith(&mut s));
     assert_eq!(s.zenith, 2.0);
-    // Stellar Cartography: the price grows x2.5 a level.
+    // Stellar Cartography: the price grows x2 a level.
     s.axioms.set("cartography");
-    assert_eq!(zenith_cost(&s), 12_500.0);
+    assert_eq!(zenith_cost(&s), 8_000.0);
     // Precession puts it out.
     s.brightest_age = 40.0;
     s.age_time = 86400.0;
@@ -246,6 +246,9 @@ fn deep_trains_the_long_count_and_the_late_halls_have_effects_that_count() {
     s.nodes.set("g.deep1");
     s.nodes.set("g.deep2");
     assert!((log_mass(&s, 0, 0) - bare - 2.0).abs() < 1e-12);
+    // Heavy Metals III: all mass x100.
+    s.nodes.set("f.heavy3");
+    assert!((log_mass(&s, 0, 0) - bare - 4.0).abs() < 1e-12);
     // Gold: mass x10^20. Jet: its Grand Conjunction pays ten billion times over.
     assert!((log_mass(&s, 3, 0) - log_mass(&s, 0, 0) - 20.0).abs() < 1e-12);
     assert_eq!((gc_mult(2), gc_mult(0)), (Some(1e10), None));
@@ -285,12 +288,12 @@ fn with_the_comet_catcher_a_caught_comet_lights_the_rest_of_the_night() {
 }
 
 #[test]
-fn auto_dawn_doubles_the_starlight_of_every_dawn() {
+fn auto_dawn_pays_ten_times_the_starlight_of_every_dawn() {
     let mut s = new_game(1.0);
     s.brightest = 40.0;
     let bare = brass_engine::prestige::dawn_rate(&s);
     s.nodes.set("a.dawn");
-    assert_eq!(brass_engine::prestige::dawn_rate(&s), 2.0 * bare);
+    assert_eq!(brass_engine::prestige::dawn_rate(&s), 10.0 * bare);
 }
 
 #[test]
@@ -509,7 +512,7 @@ fn the_great_chord_the_harmonic_series_across_four_halls_ends_the_game() {
     assert_eq!(great_chord_coverage(&s, true).covered.len(), 79);
     advance_beats(&mut s, 720719.0, false, &mut new_report());
     assert!(!s.ended);
-    // The chord sounds, but below 10^195 it does not end the game.
+    // The chord sounds, but below 10^205 it does not end the game.
     advance_beats(&mut s, 1.0, false, &mut new_report());
     assert!(!s.ended);
     // Bright enough (here by the Zenith), it does.

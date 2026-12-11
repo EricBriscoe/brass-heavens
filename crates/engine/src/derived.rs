@@ -197,10 +197,13 @@ pub fn log_mass(s: &GameState, hall: usize, i: usize) -> f64 {
     let sp = &s.halls[hall].spheres[i];
     let lv = sp.mass_level;
     let mut l = log10(SPHERES[i].mass) + log10(1.0 + lv) + (lv / mass_every(s)).floor() * log2();
-    for id in ["f.heavy1", "f.heavy2", "f.heavy3"] {
+    for id in ["f.heavy1", "f.heavy2"] {
         if has(s, id) {
             l += log3();
         }
+    }
+    if has(s, "f.heavy3") {
+        l += log10(econ().heavy3_mass);
     }
     for id in ["g.deep1", "g.deep2", "g.deep3"] {
         if has(s, id) {

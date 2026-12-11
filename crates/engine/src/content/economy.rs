@@ -159,6 +159,8 @@ pub struct Econ {
     pub deep_mass: f64,
     /// Sympathetic Strings: Insight multiplier for resonances sounding in a Syzygy.
     pub sympathy_insight: f64,
+    /// Heavy Metals III multiplies all mass by this.
+    pub heavy3_mass: f64,
     pub zenith: ZenithEcon,
     pub offline_base_hours: f64,
     pub comet: CometEcon,
@@ -211,7 +213,7 @@ impl Default for Econ {
             // Priced against the Polestars a day each stage earns with the Vigil ranks within
             // reach kept and the Zenith raised, so that the whole ladder takes about a month (the balance bot's `CADENCE`
             // runs measure it).
-            hall_costs: vec![0.0, 5.0, 2_000_000.0, 12_000_000.0],
+            hall_costs: vec![0.0, 5.0, 2_000_000.0, 30_000_000.0],
             axiom_costs: AxiomCosts {
                 p11: 1300.0,
                 p13: 100_000.0,
@@ -238,15 +240,16 @@ impl Default for Econ {
             },
             jet_gc_mult: 1e10,
             gold_mass_mult: 1e20,
-            auto_dawn_starlight: 2.0,
-            great_chord_log: 195.0,
+            auto_dawn_starlight: 10.0,
+            great_chord_log: 205.0,
             deep_mass: 10.0,
             sympathy_insight: 1000.0,
+            heavy3_mass: 100.0,
             // Each level: every chord x1.5, for four times the Starlight of the level before.
             zenith: ZenithEcon {
                 base: 2000.0,
                 growth: 4.0,
-                cartography_growth: 2.5,
+                cartography_growth: 2.0,
                 log_gain: 0.176_091_259_055_681_24,
             },
             offline_base_hours: 8.0,

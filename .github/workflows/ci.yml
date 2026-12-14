@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Formatting and lints. Every job but `deploy` starts at once.
+  # Formatting and lints.
   lint:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -78,15 +78,12 @@ jobs:
   # The game, the dashboard and the Worker with its database, end to end on a local `wrangler dev`.
   # The tests are split over six runners (a runner's four cores are the limit, not the tests),
   # and the ones tagged @webkit also run in Safari's engine (playwright.config.ts). These jobs
-  # start with `build` and wait for its site (scripts/ci-fetch-site.sh), so their own setup, and
-  # WebKit's minute-long install, cost no extra time.
+  # start once `build` has the site, so no runner sits waiting for it.
   e2e:
     name: e2e (${{ matrix.name }})
+    needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    permissions:
-      contents: read
-      actions: read # to download the site while `build`'s run is still going
     strategy:
       fail-fast: false
       matrix:
@@ -113,11 +110,10 @@ jobs:
       - name: Install WebKit
         if: matrix.webkit
         run: npx playwright install --with-deps webkit
-      - name: Fetch the site and the Worker, once `build` has them
-        env:
-          GH_TOKEN: ${{ github.token }}
-        # (WebKit's install has already taken longer than the script's first wait.)
-        run: scripts/ci-fetch-site.sh ${{ matrix.webkit && 0 || 15 }}
+      - name: Fetch the site and the Worker
+        uses: actions/download-artifact@v8
+        with:
+          name: site
       - name: A throwaway admin token for this run
         run: |
           token="$(openssl rand -hex 24)"
@@ -147,12 +143,10 @@ jobs:
   # (WORKER_PREBUILT: wrangler's build command, scripts/build-worker.sh, keeps the Worker that
   # came with the site.)
   preview:
+    needs: build
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    permissions:
-      contents: read
-      actions: read
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -178,11 +172,11 @@ jobs:
           cache: npm
       - if: steps.creds.outputs.ok == 'true'
         run: npm ci
-      - name: Fetch the site and the Worker, once `build` has them
+      - name: Fetch the site and the Worker
         if: steps.creds.outputs.ok == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: scripts/ci-fetch-site.sh
+        uses: actions/download-artifact@v8
+        with:
+          name: site
       - name: Upload the new version, not live yet
         id: upload
         if: steps.creds.outputs.ok == 'true'
@@ -194,16 +188,14 @@ jobs:
           echo "id=$id" >> "$GITHUB_OUTPUT"
           echo "Uploaded version $id"
 
-  # The smoke tests against the preview, split over four runners. Each starts with `build`,
+  # The smoke tests against the preview, split over four runners. Each starts with `preview`,
   # then waits until the preview address serves this run's build (scripts/wait-for-build.sh).
   smoke:
     name: smoke (${{ matrix.shard }}/4)
+    needs: build
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    permissions:
-      contents: read
-      actions: read
     strategy:
       fail-fast: false
       matrix:
@@ -223,11 +215,11 @@ jobs:
           cache: npm
       - if: env.DEPLOYS == 'true'
         run: npm ci
-      - name: Fetch the site, once `build` has it
+      - name: Fetch the site
         if: env.DEPLOYS == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: scripts/ci-fetch-site.sh
+        uses: actions/download-artifact@v8
+        with:
+          name: site
       - name: Smoke-test the new version at its preview address
         if: env.DEPLOYS == 'true'
         run: |
